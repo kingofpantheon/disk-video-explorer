@@ -1,0 +1,2245 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<title>带视觉速览的硬盘视频勘探分类器</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0d0d0d;color:#ddd;font:13px/1.6 -apple-system,'Segoe UI','Microsoft YaHei',sans-serif;
+  height:100vh;display:flex;flex-direction:column;overflow:hidden}
+button{background:#1e1e1e;border:1px solid #2e2e2e;color:#ccc;padding:7px 15px;border-radius:6px;white-space:nowrap;
+  font-size:13px;cursor:pointer;font-family:inherit;transition:.15s}
+button:hover{background:#282828;color:#fff;border-color:#3a3a3a}
+button.pri{background:#2f6fd0;border-color:#2f6fd0;color:#fff}
+button.pri:hover{background:#3a7de0}
+button.grn{background:#2ea043;border-color:#2ea043;color:#fff}
+button.grn:hover{background:#37b34f}
+button.dgr{color:#e5786e}
+button.dgr:hover{background:#2a1414;border-color:#4a2020}
+
+/* 顶栏 */
+header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 24px;border-bottom:1px solid #222;background:#111}
+header h1{font-size:16px;font-weight:600;color:#eee;letter-spacing:.5px;white-space:nowrap}
+header .sp{flex:1}
+header .hint{color:#555;font-size:11px}
+
+/* 任务卡片 */
+main{flex:1;overflow:auto;padding:24px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.card{background:#141414;border:1px solid #262626;border-radius:9px;padding:16px 18px;
+  display:flex;flex-direction:column;gap:10px;transition:.15s}
+.card:hover{border-color:#3a3a3a;background:#161616}
+.card .nm{font-size:14px;font-weight:600;color:#e8e8e8;word-break:break-all}
+.card .meta{display:flex;gap:14px;color:#777;font-size:11px;flex-wrap:wrap}
+.card .meta b{color:#9cf;font-weight:500}
+.card .bar{height:4px;background:#222;border-radius:2px;overflow:hidden}
+.card .bar i{display:block;height:100%;background:linear-gradient(90deg,#2f6fd0,#3fb950);border-radius:2px}
+.card .acts{display:flex;gap:7px;margin-top:2px}
+.card .acts button{padding:5px 11px;font-size:12px;flex:1}
+.empty{text-align:center;color:#555;padding:80px 0;font-size:13px;line-height:2.4}
+.empty b{color:#888;display:block;font-size:15px;margin-bottom:8px}
+
+/* 遮罩弹层 */
+.mask{position:fixed;inset:0;background:rgba(0,0,0,.82);display:none;align-items:center;
+  justify-content:center;z-index:5000}
+.mask.on{display:flex}
+.dlg{background:#161616;border:1px solid #2e2e2e;border-radius:11px;padding:24px 26px;
+  width:520px;max-width:92vw;max-height:88vh;overflow:auto}
+.dlg h3{font-size:15px;color:#eee;margin-bottom:18px;font-weight:600}
+.dlg .row{margin-bottom:15px}
+.dlg .lb{color:#999;font-size:12px;margin-bottom:6px}
+.dlg input,.dlg select{width:100%;background:#0f0f0f;border:1px solid #2e2e2e;color:#e8e8e8;
+  padding:9px 11px;border-radius:6px;font-size:13px;font-family:inherit;outline:none}
+.dlg input:focus,.dlg select:focus{border-color:#4a6fa5}
+.dlg .foot{display:flex;gap:9px;justify-content:flex-end;margin-top:20px}
+.dlg .tip{color:#666;font-size:11px;margin-top:5px;line-height:1.6}
+.radios{display:flex;flex-direction:column;gap:7px}
+.radios label{display:flex;align-items:center;gap:9px;padding:9px 12px;background:#0f0f0f;
+  border:1px solid #262626;border-radius:6px;cursor:pointer;font-size:13px;color:#bbb}
+.radios label:hover{background:#141414}
+.radios label.on{border-color:#2f6fd0;background:#16202e;color:#e8e8e8}
+.radios input{width:auto;accent-color:#2f6fd0}
+
+/* toast */
+#toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%);background:#222;
+  border:1px solid #3a3a3a;color:#eee;padding:11px 22px;border-radius:8px;font-size:13px;
+  opacity:0;transition:.25s;pointer-events:none;z-index:9000;max-width:80vw;text-align:center}
+#toast.on{opacity:1}
+</style></head><body>
+
+<header>
+  <h1 id="appTitle">v@@VER@@</h1>
+  <span class="hint" id="verHint"></span>
+  <span class="hint" id="dataPath" title="当前数据文件夹" style="max-width:380px;overflow:hidden;text-overflow:ellipsis"></span>
+  <span class="sp"></span>
+  <button class="pri" id="btnNew">＋ 新建任务</button>
+  <button id="btnImport">📥 导入任务包</button>
+  <button id="btnImportData" title="把数据根切到移动硬盘 / 别的盘上的数据文件夹">📁 导入数据文件夹</button>
+  <button id="btnSet">⚙ 设置</button>
+</header>
+
+<main>
+  <div class="grid" id="cards"></div>
+  <div class="empty" id="empty" style="display:none">
+    <b>还没有任务</b>
+    点右上角「新建任务」，选素材目录开始扫描<br>
+    或者「导入任务包」还原同事移交的案子
+  </div>
+</main>
+
+<!-- 新建任务 -->
+<div class="mask" id="mNew"><div class="dlg" style="width:620px">
+  <h3>新建任务</h3>
+
+  <div class="row">
+    <div class="lb">任务名称</div>
+    <input id="nName" placeholder="如：2026-12 某某案 视频">
+    <div class="tip">建议带上时间和类型，移交时对方一眼能看懂</div>
+  </div>
+
+  <div class="row">
+    <div class="lb">素材类型</div>
+    <div class="radios" id="nMode">
+      
+      <label class="on" data-v="video"><input type="radio" name="nm" value="video" checked><b>仅视频</b></label>
+      <label data-v="image"><input type="radio" name="nm" value="image"><b>仅图片</b></label>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="lb">初筛方式</div>
+    <div class="radios" id="nModel">
+      <label class="on" data-v="0"><input type="radio" name="mo" value="0" checked>
+        <b>人工初筛</b> — 抽完帧进梳理页，逐条看过定档</label>
+      <label data-v="1" id="lbModel" style="display:none"><input type="radio" name="mo" value="1">
+        <b>模型先行起草</b> — 模型先起一版，你在上面改</label>
+    </div>
+    <div class="tip" id="moTip">抽帧时就能进梳理（已抽好的条目随抽随见），逐条判定</div>
+  </div>
+
+
+  <div class="foot">
+    <button onclick="C.close('mNew')">取消</button>
+    <button class="pri" onclick="C.create()">创建</button>
+  </div>
+</div></div>
+
+<!-- 设置 -->
+<div class="mask" id="mSet" style="padding:0"><div id="setWrap" style="width:100%;height:100%;display:flex;flex-direction:column;background:#0d0d0d">
+  <div style="display:flex;align-items:center;padding:14px 24px;border-bottom:1px solid #222;background:#111">
+    <h1 style="font-size:15px;color:#eee;font-weight:600">设置</h1>
+    <span style="flex:1"></span>
+    <button onclick="C.close('mSet')">✕ 关闭</button>
+  </div>
+  <div style="flex:1;display:flex;min-height:0">
+    <div id="sNav" style="width:190px;border-right:1px solid #222;background:#141414;padding:10px 8px;overflow:auto"></div>
+    <div id="sMid" style="width:250px;border-right:1px solid #222;background:#161616;overflow:auto;padding:8px"></div>
+    <div id="sMain" style="flex:1;overflow:auto;padding:22px 28px;background:#0f0f0f"></div>
+  </div>
+</div></div>
+
+<div id="toast"></div>
+
+<div class="mask" id="mTaskSet"><div class="dlg" style="width:520px"></div></div>
+
+<div class="mask" id="mZero"><div class="dlg" style="width:880px;max-height:80vh;display:flex;flex-direction:column">
+  <h3>0 帧条目（无法解码）</h3>
+  <div style="color:#888;font-size:12px;margin-bottom:10px">这些文件 ffmpeg 抽不出任何画面，不是漏抽。点右边「目录」可在资源管理器里定位该文件。</div>
+  <div id="zeroList" style="font-size:12px;overflow:auto;flex:1;min-height:0">载入中…</div>
+  <div class="foot"><button onclick="C.close('mZero')">关闭</button></div>
+</div></div>
+
+
+<div class="mask" id="pgMask"><div class="dlg" style="width:600px">
+  <h3 id="pgTitle">素材整理中…</h3>
+  <div style="color:#888;font-size:12px;margin-bottom:16px" id="pgSub"></div>
+
+  <div id="pgSteps" style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px">
+    <div class="pgs" id="pgs1">
+      <div style="display:flex;align-items:center;gap:9px">
+        <span class="pgi" style="width:20px;text-align:center;color:#555">○</span>
+        <span style="flex:1;color:#999;font-size:13px">① 扫描目录</span>
+        <span class="pgn" style="color:#666;font-size:11px"></span>
+      </div>
+      <div class="pgb" style="height:3px;background:#1a1a1a;border-radius:2px;margin:7px 0 0 29px;overflow:hidden">
+        <div class="pgf" style="height:100%;width:0%;background:#3fb950;transition:width .3s"></div>
+      </div>
+    </div>
+
+    <div class="pgs" id="pgs2">
+      <div style="display:flex;align-items:center;gap:9px">
+        <span class="pgi" style="width:20px;text-align:center;color:#555">○</span>
+        <span style="flex:1;color:#999;font-size:13px">② 抽帧</span>
+        <span class="pgn" style="color:#666;font-size:11px"></span>
+      </div>
+      <div class="pgb" style="height:3px;background:#1a1a1a;border-radius:2px;margin:7px 0 0 29px;overflow:hidden">
+        <div class="pgf" style="height:100%;width:0%;background:#3fb950;transition:width .3s"></div>
+      </div>
+    </div>
+
+    <div id="pgThreadBox" style="margin:2px 0 2px 29px;padding:10px 12px;background:#141414;
+      border:1px solid #242424;border-radius:6px">
+      <div style="display:flex;align-items:center;gap:10px">
+        <span style="color:#888;font-size:12px;white-space:nowrap">CPU 线程</span>
+        <input type="range" id="pgTh" min="1" max="16" value="6"
+          style="flex:1;accent-color:#2f6fd0">
+        <span id="pgThV" style="color:#9cc8ff;font-size:12px;min-width:42px;text-align:right">6</span>
+      </div>
+      <div style="color:#555;font-size:11px;margin-top:6px">
+        同时跑几个 ffmpeg。机器几核就拖到几核附近，拖满 CPU 才吃得饱
+      </div>
+    </div>
+
+    <div class="pgs" id="pgs3" style="display:none">
+      <div style="display:flex;align-items:center;gap:9px">
+        <span class="pgi" style="width:20px;text-align:center;color:#555">○</span>
+        <span style="flex:1;color:#999;font-size:13px">③ 模型初筛</span>
+        <span class="pgn" style="color:#666;font-size:11px"></span>
+      </div>
+      <div class="pgb" style="height:3px;background:#1a1a1a;border-radius:2px;margin:7px 0 0 29px;overflow:hidden">
+        <div class="pgf" style="height:100%;width:0%;background:#3fb950;transition:width .3s"></div>
+      </div>
+      <div class="radios" id="pgSched" style="margin:8px 0 0 29px">
+        <label data-v="immediate" class="on">
+          <input type="radio" name="pgsched" value="immediate" checked>
+          <span>抽帧完毕立即初筛</span></label>
+        <label data-v="offpeak">
+          <input type="radio" name="pgsched" value="offpeak">
+          <span>仅在低谷时段运行（出低谷自动停，下个低谷接着跑）</span></label>
+        <label data-v="manual">
+          <input type="radio" name="pgsched" value="manual">
+          <span>抽帧完毕即暂停，直到点击「继续整理」</span></label>
+      </div>
+    </div>
+  </div>
+
+  <div style="color:#555;font-size:11px;margin-bottom:12px;overflow:hidden;
+    text-overflow:ellipsis;white-space:nowrap" id="pgCur"></div>
+
+  <div id="pgCtl" style="display:flex;gap:8px;padding-top:12px;border-top:1px solid #222">
+    <button id="pgPause" onclick="C.pgPauseToggle()" style="flex:1">⏸ 暂停整理</button>
+    <button onclick="C.pgAbort()" style="flex:1;color:#ff7b72;border-color:#5a1f1f">⏹ 终止整理</button>
+    <button id="pgGoWork" onclick="C.gotoWork()" style="display:none;flex:1">进入梳理（边抽边看）</button>
+  </div>
+
+  <div class="foot" id="pgFoot" style="display:none;margin-top:12px">
+    <button onclick="C.close('pgMask');loadTasks()">稍后再说</button>
+    <button class="pri" onclick="C.gotoWork()">进入梳理</button>
+  </div>
+</div></div>
+
+<script>
+
+async function loadVersion(){
+  try{
+    const r = await (await fetch('/api/version')).json();
+    if(!r.version) return;
+    document.title = '带视觉速览的硬盘视频勘探分类器';
+    const el = document.getElementById('appTitle');
+    if(el) el.textContent = 'v' + r.version + (r.build ? ' (' + r.build + ')' : '');
+  }catch(e){}
+}
+
+
+const $ = s => document.getElementById(s);
+let TOAST_T;
+function toast(t, sticky){ const el=$('toast'); el.textContent=t; el.classList.add('on');
+  clearTimeout(TOAST_T);
+  if(!sticky) TOAST_T=setTimeout(()=>el.classList.remove('on'), 2600); }
+function toastHide(){ const el=$('toast'); if(el) el.classList.remove('on'); clearTimeout(TOAST_T); }
+
+const C = {
+  cfg: null,
+  tasks: [],
+  sec: 'prescan',
+  vols: [],            // 当前挂载的卷 [{root,serial,label,total}]
+  needOK: true,        // 当前任务的卷在不在
+};
+
+// ── 任务列表 ──
+async function loadTasks(){
+  C.tasks = await (await fetch('/api/tasks')).json();
+  try{
+    const dd = await (await fetch('/api/datadir')).json();
+    const dp = $('dataPath'); if(dp) dp.textContent = dd.data || '';
+  }catch(e){}
+  try{
+    const vr = await (await fetch('/api/volumes')).json();
+    C.vols = vr.vols || [];
+  }catch(e){ C.vols = []; }
+  try{
+    const cf = await (await fetch('/api/config')).json();
+    C.handoffOn = !!(cf.handoff && cf.handoff.enabled);
+  }catch(e){ C.handoffOn = false; }
+  const box = $('cards');
+  if(!C.tasks.length){ box.innerHTML=''; $('empty').style.display='block'; return; }
+  $('empty').style.display='none';
+  if(!C.tasks.length){
+    box.innerHTML = '<div style="color:#555;padding:40px;text-align:center;font-size:13px">还没有任务，点右上角「＋ 新建任务」开始</div>';
+    return;
+  }
+  box.innerHTML = C.tasks.map(t=>{
+    const pct = t.count ? Math.round(t.done/t.count*100) : 0;
+    const modeTxt = {both:'图片+视频', video:'仅视频', image:'仅图片'}[t.mode] || t.mode;
+    const st = t.stage || {};
+    const badge = (lab, s) => {
+      if(!s || s.status === 'idle' || !s.status) return '';
+      const map = {
+        running: ['#2f6fd0','▶ ' + lab],
+        paused:  ['#c8912b','⏸ ' + lab],
+        waiting: ['#8a6fc0','⏳ ' + lab],
+        done:    ['#2ea043','✓ ' + lab],
+      };
+      const m = map[s.status] || ['#555', lab];
+      const d = s.total ? ` ${s.done||0}/${s.total}` : '';
+      return `<span style="background:${m[0]}22;color:${m[0]};border:1px solid ${m[0]}55;
+        padding:1px 7px;border-radius:9px;font-size:10px">${m[1]}${d}</span>`;
+    };
+    // 进梳理页的门禁：
+    //   人工初筛（没走模型初筛）：随时可进 —— 抽帧进行中也能边抽边看，已抽好的条目实时可见
+    //   模型初筛：扫描 + 抽帧 + 初筛 三步全部 done 才解锁
+    const gate = (() => {
+      const need3 = !!t.model_first && !!C.handoffOn;
+      const sc = st.scan || {};
+      const ex = st.extract || {};
+      const sm = st.screen || {};
+
+      const chk = (label, v) => {
+        // skipped = 这一步被主动跳过（比如没启用模型辅助），算通过，不挡梳理
+        if(v.status === 'skipped') return '';
+        if(v.status === 'running') return label + ' 正在跑，等它结束';
+        if(v.status === 'paused')  return label + ' 暂停中，点上面的按钮继续';
+        if(v.status === 'failed' || v.status === 'error') return label + ' 出错，重新点一次';
+        if(v.status !== 'done')    return label + ' 还没跑';
+        return '';
+      };
+
+      if(!need3){
+        // 人工任务：进入梳理随时放行（扫描/抽帧中也能边抽边看）；
+        // 打包导出仍按原规矩，等扫描 + 抽帧都完成。
+        const exportWhy = !t.count ? '还没扫描出内容'
+          : (chk('第 1 步 重扫', sc) || chk('第 2 步 重抽帧', ex));
+        return {ok:true, why:'', exportOk:!exportWhy, exportWhy};
+      }
+      if(!t.count) return {ok:false, why:'第 1 步：还没扫描出内容', exportOk:false, exportWhy:'还没扫描出内容'};
+      let why = chk('第 1 步 重扫', sc);
+      if(why) return {ok:false, why, exportOk:false, exportWhy:why};
+      why = chk('第 2 步 重抽帧', ex);
+      if(why) return {ok:false, why, exportOk:false, exportWhy:why};
+      why = chk('第 3 步 重初筛', sm);
+      if(why) return {ok:false, why, exportOk:false, exportWhy:why};
+      return {ok:true, why:'', exportOk:true, exportWhy:''};
+    })();
+    const ready = gate.ok;
+    const zeroBtn = (st.extract && st.extract.zero)
+      ? `<button onclick="C.showZero(decodeURIComponent('${encodeURIComponent(t.name).replace(/'/g,'%27')}'))" title="0 帧条目：无法解码的清单"
+           style="margin-left:6px;padding:1px 8px;border-radius:9px;font-size:10px;background:#3a1a1a;
+                  color:#ff9b8a;border:1px solid #5a1f1f;cursor:pointer">⚠ 0 帧 ${st.extract.zero}</button>` : '';
+    const stageRow = (st.extract || st.screen)
+      ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:2px">
+           ${badge('抽帧', st.extract)}${zeroBtn}${badge('初筛', st.screen)}
+         </div>` : '';
+    const canPause = (st.extract && st.extract.status === 'running')
+                  || (st.screen && st.screen.status === 'running');
+    const canResume = (st.extract && (st.extract.status === 'paused' || st.extract.status === 'waiting'))
+                  || (st.screen && (st.screen.status === 'paused' || st.screen.status === 'waiting'));
+    const ctrl = (canPause || canResume)
+      ? `<div style="display:flex;gap:6px;margin-top:4px">
+           ${canPause ? `<button onclick="C.pause('${esc(t.name)}')"
+              style="flex:1;padding:4px 8px;font-size:11px">⏸ 暂停</button>` : ''}
+           ${canResume ? `<button onclick="C.resume('${esc(t.name)}')"
+              style="flex:1;padding:4px 8px;font-size:11px">▶ 继续</button>` : ''}
+         </div>` : '';
+    return `<div class="card">
+      <div class="nm">${esc(t.name)}</div>
+      <div class="meta">
+        <span>${modeTxt}</span>
+        ${t.pkgs ? `<span><b>${t.pkgs}</b> 包</span>` : ''}
+        <span><b>${t.count}</b> 项</span>
+        <span>已判 <b>${t.done}</b></span>
+        ${t.finalized ? `<span style="color:#2ea043;font-weight:600">已定稿</span>` : ''}
+      </div>
+      ${volRow(t)}
+      <div class="bar"><i style="width:${pct}%"></i></div>
+      ${stageRow}${ctrl}
+      <div class="pipe" style="display:flex;gap:5px;margin-top:5px">
+        ${t.finalized
+          ? '<span style="color:#2ea043;font-size:11px;padding:4px 0">已定稿，进梳理页看记录</span>'
+          : C.pipeBtn(t.name,'scan',1,'重扫')
+            + C.pipeBtn(t.name,'frame',2,'重抽帧')
+            + (t.model_first ? C.pipeBtn(t.name,'screen',3,'重初筛') : '')}
+      </div>
+      <div class="acts">
+        ${ready
+          ? `<button class="pri" onclick="C.open('${esc(t.name)}')">进入梳理</button>`
+          : `<button disabled title="${esc(gate.why)}"
+              style="opacity:.45;cursor:not-allowed">进入梳理</button>`}
+        ${gate.exportOk
+          ? `<button onclick="C.pack('${esc(t.name)}')">打包导出</button>`
+          : `<button disabled title="${esc(gate.exportWhy || '先等扫描和抽帧跑完再导出')}"
+              style="opacity:.45;cursor:not-allowed">打包导出</button>`}
+        <button onclick="C.taskSet('${esc(t.name)}')" title="改这个任务的初筛与审核设置">设置</button>
+        ${t.name === '_default'
+          ? `<button disabled title="内置任务，不能删除"
+              style="opacity:.4;cursor:not-allowed">删除</button>`
+          : `<button class="dgr" onclick="C.del('${esc(t.name)}')">删除</button>`}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function esc(v){ return String(v==null?'':v).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/'/g,'&#39;'); }
+C.close = id => $(id).classList.remove('on');
+
+C.open = name => { location.href = '/work?task=' + encodeURIComponent(name); };
+
+C.create = async ()=>{
+  const name = $('nName').value.trim();
+  const mode = document.querySelector('input[name=nm]:checked')?.value || 'video';
+  const mf   = document.querySelector('input[name=mo]:checked')?.value === '1';
+  // 初筛方式和人工审核是一件事：模型起草→人改一遍，人工初筛→人判一遍。
+  // 两种都是「人过一遍」，没有单独的「审几遍」可设。
+  const np = 1;
+  if(!name){ toast('填个任务名'); return; }
+
+  const sched = 'immediate';
+  const pa = '00:00', pb = '09:00';
+  const prescan = {
+    model_first: mf,
+    review_pass: np,
+    schedule: mf ? sched : 'immediate',
+    offpeak: {start: pa, end: pb},
+  };
+  // 先建空任务（不传目录），建完再让用户选
+  const r = await (await fetch('/api/task/create?name='+encodeURIComponent(name)
+      +'&mode='+mode+'&dirs=%5B%5D'
+      +'&prescan='+encodeURIComponent(JSON.stringify(prescan)))).json();
+  if(!r.ok){ toast('创建失败'); return; }
+
+  C.close('mNew');
+  toast('任务已建，选要扫描的目录');
+  await loadTasks();
+
+  // 第二步：选目录 → 写配置 → 扫描 → 抽帧 → 完成
+  Picker.open(r.name, dirs => {
+    return (async () => {
+      try{
+        const lr = await fetch('/api/task/load?name=' + encodeURIComponent(r.name));
+        if(!lr.ok) throw new Error('切换任务失败 HTTP ' + lr.status);
+
+        await fetch('/api/config', {method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({scan_dirs: dirs, scan_dir: dirs[0] || ''})});
+
+        // ── 三步：扫描 → 抽帧 → 模型初筛 ──
+        $('pgMask').classList.add('on'); applyPgGate(mf);
+        // 没走模型初筛的任务：扫描/抽帧期间也能随时进梳理，边抽边看
+        C.lastTask = r.name;
+        {const _gw = $('pgGoWork'); if(_gw) _gw.style.display = (mf && C.handoffOn) ? 'none' : '';}
+  // 重新开一轮，把上一轮完成时藏掉的控件还原
+  {const _tb=$('pgThreadBox'); if(_tb) _tb.style.display='';
+   const _ct=$('pgCtl'); if(_ct) _ct.style.display='';
+   const _ft=$('pgFoot'); if(_ft) _ft.style.display='none';}
+        C.pgThBind();
+        C.pgStartClock();
+        C.pgSchedBind();
+        C.pgPaused = false;
+        document.getElementById('pgPause').textContent = '⏸ 暂停整理';
+        document.getElementById('pgPause').disabled = false;
+        C.pg('pgTitle','素材整理中…');
+        C.pg('pgSub','');
+        C.step(1,'run'); C.step(2,'wait'); C.step(3,'wait');
+
+        // 第一步 扫描
+        C.step(1,'run',0,0,'');
+        const sr = await fetch('/api/scan?dirs=' + encodeURIComponent(JSON.stringify(dirs))
+                             + '&mode=' + encodeURIComponent(mode));
+        const sj = await sr.json();
+        if(!sj.ok) throw new Error(sj.err || '扫描未启动');
+
+        let st;
+        while(true){
+          await new Promise(x => setTimeout(x, 700));
+          st = await (await fetch('/api/scanstatus')).json();
+          C.step(1,'run', st.done, st.total, st.cur);
+          if(!st.running) break;
+        }
+        const nItems = st.total;
+        C.step(1,'done', nItems, nItems, '');
+
+        if(!nItems){
+          C.pg('pgTitle','没找到素材');
+          C.pg('pgSub','这个目录下没有视频或图片');
+          C.step(1,'done',0,0,'');
+          return;
+        }
+
+        // 第二步 抽帧
+        C.step(2,'run',0,0,'');
+        await fetch('/api/extract');
+        while(true){
+          await new Promise(x => setTimeout(x, 1200));
+          st = await (await fetch('/api/extractstatus')).json();
+          C.lastDone = st.done; C.lastTotal = st.total; C.lastEta = st.eta || 0;
+          if(!C.pgT0) C.pgStartClock();
+          // 这里只更新图标和进度条，数字交给本地计时器，避免两个定时器打架闪烁
+          C.stepIcon(2, 'run', st.done, st.total);
+          if(!st.running) break;
+        }
+        C.step(2,'done', st.total, st.total, '');
+
+        // 第三步 模型初筛（按任务设置决定跑不跑）
+        const wantModel = (prescan && prescan.model_first) || false;
+        const schedMode = (prescan && prescan.schedule) || 'immediate';
+        if(wantModel && schedMode === 'manual'){
+          // 手动模式：前两步完成后停下，等用户点继续
+          C.step(3,'skip',0,0,'已暂停，等你手动启动');
+          C.pg('pgTitle','前两步完成');
+          C.pg('pgSub','模型初筛设为手动，到任务卡片点「继续初筛」开始');
+          $('pgFoot').style.display = 'flex';
+          C.lastTask = r.name;
+          await loadTasks();
+          return;
+        }
+        if(wantModel){
+          C.step(3,'run',0,0,'');
+          const mr = await (await fetch('/api/model/screen')).json();
+          if(!mr.ok){
+            C.step(3,'skip',0,0, mr.err || '未启动');
+          } else {
+            while(true){
+              await new Promise(x => setTimeout(x, 1200));
+              st = await (await fetch('/api/model/screenstatus')).json();
+              C.step(3,'run', st.done, st.total, st.cur);
+              if(st.err){ C.step(3,'skip', st.done, st.total, st.err); break; }
+              if(!st.running) break;
+            }
+            if(!st.err) C.step(3,'done', st.total, st.total, '');
+          }
+        } else {
+          C.step(3,'skip',0,0,'任务未启用模型初筛');
+        }
+
+        // ── 完成 ──
+        // 跑完了这三样就不该再露：计时还在跳、线程滑条还能拖、
+        // 暂停/终止按钮还杵在那儿 —— 看着像还没结束。
+        C.pgStopClock();
+        const _tb = $('pgThreadBox'); if(_tb) _tb.style.display = 'none';
+        const _ct = $('pgCtl');       if(_ct) _ct.style.display = 'none';
+        C.pg('pgTitle','素材整理完成');
+        C.pg('pgSub', nItems + ' 项已就绪，可以进梳理面板开始判定');
+        $('pgFoot').style.display = 'flex';
+        C.lastTask = r.name;
+        await loadTasks();
+
+      }catch(e){
+        C.pg('pgTitle','出错了');
+        C.pg('pgSub', (e && e.message || e));
+        console.error(e);
+      }
+    })();
+  }, async () => {
+    try{
+      await fetch('/api/task/delete?name=' + encodeURIComponent(r.name));
+      await loadTasks();
+      toast('已取消，任务未保留');
+    }catch(e){ console.error(e); }
+  });
+};
+
+// 进度遮罩的辅助方法
+
+
+C.stepIcon = (n, state_, done, total) => {
+  const box = $('pgs' + n);
+  if(!box) return;
+  const icon = box.querySelector('.pgi');
+  const bar  = box.querySelector('.pgf');
+  const pct  = total ? Math.round(done / total * 100) : 0;
+  if(bar) bar.style.width = pct + '%';
+  if(icon){
+    if(state_ === 'run'){ icon.textContent = '◐'; icon.style.color = '#2f6fd0'; }
+    else if(state_ === 'done'){ icon.textContent = '●'; icon.style.color = '#3fb950'; }
+    else { icon.textContent = '○'; icon.style.color = '#555'; }
+  }
+};
+
+C.fmtT = sec => {
+  sec = Math.max(0, Math.round(sec || 0));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s2 = sec % 60;
+  if(h) return h + ':' + String(m).padStart(2,'0') + ':' + String(s2).padStart(2,'0');
+  return m + ':' + String(s2).padStart(2,'0');
+};
+
+C.step = (n, state_, done, total, cur, extra) => {
+  const box = $('pgs' + n);
+  if(!box) return;
+  const icon = box.querySelector('.pgi');
+  const name = box.querySelector('span:nth-child(2)');
+  const cnt  = box.querySelector('.pgn');
+  const bar  = box.querySelector('.pgf');
+  const pct  = total ? Math.round(done / total * 100) : 0;
+  if(bar) bar.style.width = pct + '%';
+  if(cnt){
+    let txt = total ? (done + ' / ' + total) : '';
+    if(extra && extra.elapsed !== undefined && state_ === 'run'){
+      txt += '  已用 ' + C.fmtT(extra.elapsed);
+      if(extra.eta) txt += ' · 剩 ' + C.fmtT(extra.eta);
+    }
+    cnt.textContent = txt;
+  }
+  if(cur !== undefined) C.pg('pgCur', cur || '');
+  if(state_ === 'run'){
+    icon.textContent = '◐'; icon.style.color = '#2f6fd0';
+    name.style.color = '#ddd';
+  } else if(state_ === 'done'){
+    icon.textContent = '●'; icon.style.color = '#3fb950';
+    name.style.color = '#888';
+    if(bar) bar.style.width = '100%';
+  } else if(state_ === 'skip'){
+    icon.textContent = '—'; icon.style.color = '#555';
+    name.style.color = '#666';
+    if(cnt && cur) cnt.textContent = cur;
+    if(bar) bar.style.width = '0%';
+  } else {
+    icon.textContent = '○'; icon.style.color = '#555';
+    name.style.color = '#777';
+  }
+};
+
+C.pg = (id, txt) => { const el = $(id); if(el) el.textContent = txt; };
+C.prog = (done, total, cur) => {
+  const pct = total ? Math.round(done / total * 100) : 0;
+  const bar = $('pgBar');
+  if(bar) bar.style.width = pct + '%';
+  C.pg('pgCount', total ? (done + ' / ' + total) : '准备中');
+  C.pg('pgCur', cur || '');
+};
+C.lastTask = '';
+C.gotoWork = async () => {
+  // 直接进，进度没跑完也进 —— 页面里能看进度，不该被门槛挡在门外
+  if(C.lastTask){
+    try{
+      await fetch('/api/task/load?name=' + encodeURIComponent(C.lastTask));
+      const st = await (await fetch('/api/stage')).json();
+      const ex = (st.state || {}).extract || {};
+      const sc = (st.state || {}).scan || {};
+      const sm = (st.state || {}).screen || {};
+      if(sc.status === 'running'){ toast('扫描还在跑，进去也能看进度'); }
+      // 任务勾了模型初筛，初筛也得跑完
+      const ts = await (await fetch('/api/tasks')).json();
+      const cur = ts.find(x => x.name === C.lastTask);
+      if(cur && cur.model_first && sm.status && !['done','idle'].includes(sm.status)){
+        toast('模型初筛还没跑完，先等一会儿'); return;
+      }
+    }catch(e){ console.error(e); }
+  }
+  C.close('pgMask');
+  if(C.lastTask) location.href = '/work?task=' + encodeURIComponent(C.lastTask);
+  else location.href = '/work';
+};
+
+
+
+
+// 三步流水按钮：跑的时候不弹起，逆序点击自动从头重来
+C.PIPE = {scan:{status:'idle',done:0,total:0}, frame:{status:'idle',done:0,total:0}, screen:{status:'idle',done:0,total:0}};
+C.PIPE_IDX = {scan:0, frame:1, screen:2};
+
+C.pipeBtn = (name, key, n, label) => {
+  const st = (C.PIPE[key] || {}).status || 'idle';
+  const busy = st === 'running';
+  const done = st === 'done';
+  const paused = st === 'paused';
+  const err  = st === 'error';
+  const col = busy ? '#2f6fd0' : err ? '#f85149' : paused ? '#c8912b' : done ? '#2ea043' : '#555';
+  const bg  = busy ? '#1a2b44' : err ? '#2d1616' : paused ? '#332a12' : done ? '#14291a' : '#181818';
+  const txt = err ? '✕' : done ? '✓' : paused ? '⏸' : (busy ? '◐' : n);
+  const cnt = (busy || err) && C.PIPE[key].total
+    ? ` ${C.PIPE[key].done||0}/${C.PIPE[key].total}` : '';
+  const tip = err && C.PIPE[key].err ? ` title="${esc(C.PIPE[key].err)}"` : '';
+  return `<button ${busy ? 'disabled' : ''}
+    onclick="C.rerun('${esc(name)}','${key}')"
+    style="flex:1;padding:5px 6px;font-size:11px;background:${bg};color:${col};
+           border:1px solid ${col}66;border-radius:4px;
+           cursor:${busy ? 'not-allowed' : 'pointer'};opacity:${busy ? '.75' : '1'}">
+    ${txt} ${label}${cnt}</button>`;
+};
+
+C.syncPipe = async () => {
+  try{
+    const st = await (await fetch('/api/stagestatus')).json();
+    const R = st.running || {};
+    const S = st.state || {};
+    const map = {scan:'scan', frame:'extract', screen:'screen'};
+    for(const k of ['scan','frame','screen']){
+      const rk = map[k];
+      const cur = S[rk] || {};
+      if(R[rk]) C.PIPE[k] = {status:'running', done:cur.done||0, total:cur.total||0};
+      else if(cur.status === 'done') C.PIPE[k] = {status:'done', done:cur.done||0, total:cur.total||0};
+      else if(cur.status === 'paused') C.PIPE[k] = {status:'paused', done:cur.done||0, total:cur.total||0};
+      else if(cur.status === 'error') C.PIPE[k] = {status:'error', done:cur.done||0, total:cur.total||0, err:cur.cur||''};
+      else C.PIPE[k] = {status:'idle', done:0, total:0};
+    }
+    return st;
+  }catch(e){ return null; }
+};
+
+C.rerun = async (name, what) => {
+  const LAB = {scan:'重扫', frame:'重抽帧', screen:'重初筛'};
+  // 任务没启用模型初筛时，第 3 步根本不会跑 —— 文案不能照着三步写，
+  // 不然用户会以为点了「重抽帧」还要顺带跑一遍模型。
+  const t = (C.tasks || []).find(x => x.name === name) || {};
+  const mf = !!t.model_first;
+  const WARN = mf ? {
+    scan:  '增量重扫：\n· 已有处理和抽帧保持不变\n· 改名/移动的条目重新匹配已有抽帧\n· 新增条目补抽帧\n· 已不在扫描目录的条目清掉帧\n继续？',
+    frame: '增量抽帧：\n· 已有帧且抽帧方式没变 → 跳过\n· 缺帧 / 抽帧方式变了 → 重抽该条\n· 保存判定不变\n继续？',
+    screen: '只跑第 3 步。已有判定不覆盖。继续？'
+  } : {
+    scan:  '增量重扫：\n· 已有处理和抽帧保持不变\n· 改名/移动的条目重新匹配已有抽帧\n· 新增条目补抽帧\n· 已不在扫描目录的条目清掉帧\n这个任务没启用模型初筛，第 3 步不会跑。\n继续？',
+    frame: '增量抽帧：\n· 已有帧且抽帧方式没变 → 跳过\n· 缺帧 / 抽帧方式变了 → 重抽该条\n· 条目清单和判定保留，第 3 步不会跑\n继续？',
+    screen: '这个任务没启用模型初筛，第 3 步不会跑。继续？'
+  };
+  if(!confirm(WARN[what])) return;
+  try{
+    await fetch('/api/task/load?name=' + encodeURIComponent(name));
+    const r = await (await fetch('/api/rerun?what=' + what)).json();
+    if(!r.ok){ toast(r.err || '启动失败'); return; }
+    toast(LAB[what] + ' 已启动');
+
+    // 一直轮询到三步都停下
+    for(let i = 0; i < 7200; i++){
+      await new Promise(x => setTimeout(x, 1000));
+      const st = await C.syncPipe();
+      if(!st) continue;
+      const R = st.running || {};
+      const any = R.scan || R.extract || R.screen;
+      // 重绘卡片上的按钮
+      document.querySelectorAll('.pipe').forEach(el => {
+        const nm = el.closest('.card').querySelector('.nm').textContent;
+        if(nm !== name) return;
+        // 轮询重绘时也要看任务有没有启用模型初筛 ——
+        // 初始化那次判断过，这里漏了，20 秒后「3 重初筛」就自己冒出来。
+        const _t = (C.tasks || []).find(x => x.name === name) || {};
+        if(_t.finalized){
+          el.innerHTML = '<span style="color:#2ea043;font-size:11px;padding:4px 0">已定稿，进梳理页看记录</span>';
+        }else{
+          el.innerHTML = C.pipeBtn(name,'scan',1,'重扫')
+                       + C.pipeBtn(name,'frame',2,'重抽帧')
+                       + (_t.model_first ? C.pipeBtn(name,'screen',3,'重初筛') : '');
+        }
+      });
+      if(!any && i > 2) break;
+    }
+    await loadTasks();
+    toast(LAB[what] + ' 完成');
+  }catch(e){ toast('失败：' + (e && e.message || e)); }
+};
+
+
+
+
+// 0 帧条目清单：文件名 + 原因 + 「目录」按钮（在资源管理器里定位文件）
+C.showZero = async name => {
+  try{
+    await fetch('/api/task/load?name=' + encodeURIComponent(name));
+    const j = await (await fetch('/api/extract_zero?task=' + encodeURIComponent(name))).json();
+    const rows = j.items || [];
+    const box = $('zeroList');
+    if(!rows.length){
+      box.innerHTML = '<div style="color:#888;padding:10px">没有 0 帧条目</div>';
+    } else {
+      box.innerHTML = rows.map(it => `<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #1e1e1e">
+        <span style="flex:1;color:#ccc;word-break:break-all">${esc(it.name)}</span>
+        <span style="color:#d4713a;flex:0 0 250px;font-size:11px">${esc(it.reason)}</span>
+        <button onclick="C.revealEnc('${encodeURIComponent(it.path).replace(/'/g,'%27')}')" style="flex:0 0 72px">📁 目录</button>
+      </div>`).join('');
+    }
+    $('mZero').classList.add('on');
+  }catch(e){ toast('读取清单失败'); }
+};
+C.revealEnc = enc => {
+  fetch('/open?p=' + enc + '&reveal=1').then(r=>r.json()).then(r=>{
+    if(r && r.ok === false) toast(r.msg || '打不开', 2400);
+  }).catch(()=>toast('打不开', 2400));
+};
+
+// 卡片设置：只改这个任务的初筛与审核设置，影响读表格时取哪几列
+C.taskSet = async name => {
+  // 这弹窗原来只有「① AI 初筛 启用/不启用」一项，文案还说「决定导出表格生成几列」。
+  // 实际上「模型初筛」在新建任务时就定了，导出列也是按任务类型自动分两套 ——
+  // 这个开关既管不到列、事后改也不会重跑，纯误导。
+  // 改成只读信息面板：能看这一条任务到底是怎么配的，要改去新建。
+  let cfg = {};
+  try{
+    const t = C.tasks.find(x => x.name === name);
+    cfg = t || {};
+  }catch(e){}
+  let cf = {};
+  try{
+    await fetch('/api/task/load?name=' + encodeURIComponent(name));
+    cf = await (await fetch('/api/config')).json();
+  }catch(e){}
+  const fmName = { scene: "镜头变化", fixed: "抽帧档位", both: "二者都要" }[cf.frame_mode] || "二者都要";
+  const sm = cf.sample || {};
+  const ivTxt = `≤1分 ${sm.s1||1}s ｜ ≤5分 ${sm.s5||5}s ｜ ≤15分 ${sm.s10||10}s ｜ ≤30分 ${sm.s20||20}s ｜ 更长 ${sm.s30||30}s`;
+  const mf = (cf.prescan || {}).model_first !== false;
+  const hOn = !!(cf.handoff && cf.handoff.enabled);
+  const tf = cf.frame_threads || (cfg.threads || "");
+
+  const m = document.getElementById('mTaskSet');
+  m.querySelector('.dlg').innerHTML = `
+    <h3>${esc(name)}</h3>
+    <div style="color:#777;font-size:12px;margin-bottom:16px;line-height:1.7">
+      这一条任务现在的配置。要改就在任务卡片上重扫 / 重抽帧，或者删了重建。
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:10px;font-size:12px;color:#bbb">
+      <div><span style="color:#777;display:inline-block;width:96px">条目</span>${cfg.count ?? '—'} 项，已判 ${cfg.done ?? '—'}</div>
+      <div><span style="color:#777;display:inline-block;width:96px">源目录</span><span style="color:#9cc8ff">${esc((cfg.scan_dirs && cfg.scan_dirs[0]) || '—')}</span></div>
+      <div><span style="color:#777;display:inline-block;width:96px">抽帧模式</span>${fmName}</div>
+      <div><span style="color:#777;display:inline-block;width:96px">抽帧档位</span>${ivTxt}</div>
+      <div><span style="color:#777;display:inline-block;width:96px">CPU 线程</span>${tf || '自动'}</div>
+      <div><span style="color:#777;display:inline-block;width:96px">模型初筛</span>
+        ${hOn ? (mf ? '<span style="color:#3fb950">已启用</span>' : '交接开着，但这条任务初筛时选了人工')
+               : '<span style="color:#666">未启用（交接判定没开）</span>'}</div>
+    </div>
+
+    <div class="foot" style="margin-top:18px">
+      <button onclick="C.close('mTaskSet')">关闭</button>
+    </div>`;
+  m.classList.add('on');
+};
+
+C.taskSetRefreshPreview = name => {
+  const mf = document.querySelector('input[name=tsmf]:checked')?.value === '1';
+  const rp = 1;
+  const box = document.querySelector('#mTaskSet .dlg div[style*="background:#141414"]');
+  if(box){
+    box.innerHTML = '导出列预览：<span style="color:#9cc8ff">' + [
+      '序号','顶层父包','项目','文件','大小MB','时长秒','间隔秒','帧键','网格预览',
+      ...(mf ? ['AI 初筛','AI 依据'] : []),
+      ...(rp >= 1 ? ['一审分类','一审依据'] : []),
+      ...(rp >= 2 ? ['二审分类','二审依据'] : [])
+    ].join(' · ') + '</span>';
+  }
+};
+
+C.taskSetSave = async name => {
+  const mf = document.querySelector('input[name=tsmf]:checked')?.value === '1';
+  const rp = 1;
+  try{
+    await fetch('/api/task/load?name=' + encodeURIComponent(name));
+    const cfg = await (await fetch('/api/config')).json();
+    const ps = Object.assign({}, cfg.prescan || {}, {model_first: mf, review_pass: rp});
+    const r = await (await fetch('/api/config', {method:'POST',
+      headers:{'Content-Type':'application/json'}, body: JSON.stringify({prescan: ps})})).json();
+    if(r.ok){
+      C.close('mTaskSet');
+      toast('已保存：模型起草 ' + (mf?'开':'关'));
+      await loadTasks();
+    } else {
+      toast('保存失败');
+    }
+  }catch(e){ toast('保存失败：' + (e && e.message || e)); }
+};
+
+C.pause = async name => {
+  try{
+    await fetch('/api/task/load?name=' + encodeURIComponent(name));
+    const st = await (await fetch('/api/stage')).json();
+    let n = 0;
+    for(const k of ['extract','screen']){
+      if(st.pause && st.pause[k] === false && st.state && st.state[k]
+         && (st.state[k].status === 'running')){
+        await fetch('/api/stage/pause?name=' + k).then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r; });
+        n++;
+      }
+    }
+    toast(n ? '已暂停 ' + n + ' 个阶段' : '没有正在跑的阶段');
+    await loadTasks();
+  }catch(e){ toast('暂停失败：' + (e && e.message || e)); }
+};
+
+C.resume = async name => {
+  try{
+    await fetch('/api/task/load?name=' + encodeURIComponent(name));
+    // 两种情况都算「暂停中」：
+    //   1. 内存里的 STAGE_PAUSE 开着（本进程内点的暂停）
+    //   2. 磁盘上的 status 是 paused（上次关软件时留下的）
+    const st = await (await fetch('/api/stagestatus')).json();
+    const MAP = {extract:'extract', screen:'screen'};
+    let n = 0;
+    for(const k of ['extract','screen']){
+      const pausedFlag = ((st.pause||{})[MAP[k]] === true);
+      const pausedState = (((st.state||{})[MAP[k]] || {}).status === 'paused');
+      if(pausedFlag || pausedState){
+        await fetch('/api/stage/resume?name=' + k).then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r; });
+        n++;
+      }
+    }
+    if(!n){ toast('当前没有暂停中的阶段'); return; }
+    toast('已继续 ' + n + ' 个阶段');
+    await loadTasks();
+    // 继续后轮询到跑完
+    for(let i = 0; i < 7200; i++){
+      await new Promise(x => setTimeout(x, 1000));
+      const s2 = await (await fetch('/api/stagestatus')).json();
+      const R = s2.running || {};
+      if(!R.scan && !R.extract && !R.screen && i > 2) break;
+    }
+    await loadTasks();
+    toast('跑完了');
+  }catch(e){ toast('继续失败：' + (e && e.message || e)); }
+};
+
+
+C.pack = async name => {
+  // 一个任务几千张帧，压缩要几分钟。中途不能让人以为卡死了。
+  toast('正在打包导出…（帧图几千张，要等几分钟）', true);
+  const t0 = Date.now();
+  let r = null;
+  try{
+    r = await (await fetch('/api/task/export?name='+encodeURIComponent(name))).json();
+  }catch(e){
+    toast('导出失败：连接中断');
+    return;
+  }
+  if(r.cancel){ toastHide(); return; }
+  if(r.ok){
+    const sec = Math.round((Date.now() - t0) / 1000);
+    const mb = (r.size / 1048576).toFixed(1);
+    toast(`已导出：${r.files} 个文件，${mb} MB，用时 ${sec} 秒\n${r.path}`, true);
+    setTimeout(toastHide, 12000);
+  }else{
+    toast('导出失败：' + (r.msg || ''));
+  }
+};
+
+C.del = async name => {
+  if(!confirm('删除卡片「'+name+'」？\n只把它从卡片列表里收走（移到数据根的「归档任务」文件夹）；判定结果、抽帧、导出和原始素材都不动。')) return;
+  const r = await (await fetch('/api/task/delete?name='+encodeURIComponent(name))).json();
+  if(r.ok){ toast('已删除'); await loadTasks(); }
+  else toast('删除失败：' + (r.msg||''));
+};
+
+C.impData = async ()=>{
+  toast('选择数据文件夹…');
+  const r = await (await fetch('/api/datadir/import')).json();
+  if(r.cancel) return;
+  if(!r.ok){ toast('导入失败：' + (r.msg||'')); return; }
+  await loadTasks();
+  toast(`已切到数据文件夹：${r.data}（任务 ${r.tasks||0} 个）`, true);
+  setTimeout(toastHide, 10000);
+};
+
+C.imp = async ()=>{
+  toast('选择任务包…');
+  const r = await (await fetch('/api/task/import')).json();
+  if(r.cancel) return;
+  if(!r.ok){ toast('导入失败：' + (r.msg||'')); return; }
+  await loadTasks();
+  // manifest 只证明导出时有多少条，不证明包里每条都带帧。
+  // 核对结果必须摆出来，缺了还当成功导入，打开就是一堆空壳。
+  const c = r.check || {};
+  const mf = c.missing_frames || [], mg = c.missing_grid || [];
+  if(mf.length === 0 && mg.length === 0){
+    toast(`已导入：${r.name}（${r.files} 个文件，${c.with_frames||0}/${c.items||0} 条带帧，完整）`, true);
+    setTimeout(toastHide, 8000);
+  }else{
+    const lines = [`已导入：${r.name}（${r.files} 个文件）`, '',
+      `条目 ${c.items||0}，有帧 ${c.with_frames||0}，有网格 ${c.with_grid||0}`];
+    if(mf.length) lines.push('缺帧 ' + mf.length + ' 条：' + mf.slice(0,5).join('、') + (mf.length>5?' …':''));
+    if(mg.length) lines.push('缺网格 ' + mg.length + ' 条：' + mg.slice(0,5).join('、') + (mg.length>5?' …':''));
+    lines.push('', '包不完整，重新导一次或找对方补发。');
+    toast(lines.join('\n'), true);
+    setTimeout(toastHide, 20000);
+  }
+};
+
+// ── 设置面板 ──
+const NAV = [
+  {grp:'默认值'},
+  {id:'prescan', ic:'▤', name:'新建任务默认值'},
+  {grp:'判定'},
+  {id:'taxonomy', ic:'◆', name:'分类与键位'},
+  {grp:'交接'},
+  {id:'handoff', ic:'⇄', name:'交接判定'},
+];
+
+// 任务卡片上的源设备行：这个任务要的卷现在插着没有
+function volRow(t){
+  const need = t.vols || [];
+  if(!need.length) return '';
+  const have = new Set((C.vols || []).map(v => v.serial));
+  const miss = need.filter(s => !have.has(s));
+  if(!miss.length){
+    const names = need.map(sp => {
+      const v = (C.vols || []).find(x => x.serial === sp);
+      return v ? (v.label || '未命名') + '（' + v.root.replace('\\','') + '）' : sp;
+    }).join(' · ');
+    return `<div style="font-size:11px;color:#3fb950;margin-top:4px">◉ 源设备：${esc(names)}</div>`;
+  }
+  return `<div style="font-size:11px;color:#e5786e;margin-top:4px">
+    ◌ 源设备未接入（${miss.length} 个）　
+    <span onclick="C.remap()" style="color:#9cc8ff;cursor:pointer;text-decoration:underline">重新检测</span></div>`;
+}
+
+function renderNav(){
+  $('sNav').innerHTML = NAV.map(n=>{
+    if(n.grp) return `<div style="color:#555;font-size:11px;padding:10px 10px 4px">${n.grp}</div>`;
+    return `<div class="it${C.sec===n.id?' on':''}" onclick="C.go('${n.id}')"
+      style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:6px;
+      color:${C.sec===n.id?'#fff':'#bbb'};background:${C.sec===n.id?'#262626':'transparent'};
+      font-size:13px;cursor:pointer"><span style="width:16px;text-align:center">${n.ic}</span>${n.name}</div>`;
+  }).join('');
+}
+
+// 分类/键位页的增删改都调这个。
+// 之前是空实现，改完配置缓冲区更新了但界面不重绘 —— 用户看不到自己刚加的东西。
+// 现在重绘当前设置页。
+function renderMain(){
+  try{
+    if(typeof renderMid === 'function' && C.sec) renderMid();
+    else if(typeof renderNav === 'function') renderNav();
+  }catch(e){ /* 设置页没开时静默 */ }
+}
+
+function renderMid(){
+  // 内容渲染到右栏 sMain。中间的 sMid 原来是厂商列表，
+  // 模型页删掉后没有二级菜单了，整栏收起来。
+  const m = $('sMain');
+  if(C.sec === 'prescan'){
+    const ps = C.cfg.prescan || {};
+    const sm = C.cfg.sample || {};
+    const fm = (C.cfg.frame_mode || "both").toLowerCase();
+    const R = (name, val, cur, txt)=>`<label class="${cur===val?'on':''}" onclick="C.radio(this)"
+      style="display:flex;align-items:center;gap:9px;padding:10px 12px;background:#141414;
+      border:1px solid ${cur===val?'#2f6fd0':'#262626'};border-radius:6px;cursor:pointer;font-size:13px;
+      color:${cur===val?'#e8e8e8':'#bbb'}">
+      <input type="radio" name="${name}" value="${val}" ${cur===val?'checked':''} style="accent-color:#2f6fd0">
+      <span>${txt}</span></label>`;
+    m.innerHTML = `
+      <h3 style="font-size:17px;color:#eee;font-weight:600;margin-bottom:6px">新建任务默认值</h3>
+      <div style="color:#666;font-size:11px;margin-bottom:20px">这里只决定新建任务时表单的预填，单个任务建好后在任务自己的 config 里改</div>
+
+      <div style="margin-bottom:20px">
+        <div style="color:#999;font-size:12px;margin-bottom:8px">抽帧模式</div>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          ${R('fm', 'scene', fm, '<b>镜头变化</b> — 画面换了就出一帧，固定机位可能一帧都不出')}
+          ${R('fm', 'fixed', fm, '<b>抽帧档位</b> — 只按下面的秒数抽，不看画面变化')}
+          ${R('fm', 'both', fm, '<b>二者都要</b> — 画面换了出一帧，超过档位秒数没出帧也补一帧')}
+        </div>
+      </div>
+
+      <div style="margin-bottom:20px">
+        <div style="color:#999;font-size:12px;margin-bottom:8px">抽帧档位（秒）</div>
+        <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px">
+          <div><div style="color:#666;font-size:11px;margin-bottom:4px">≤1分</div>
+            <input id="sm1" value="${sm.s1||1}" style="width:100%;background:#141414;border:1px solid #2e2e2e;color:#e8e8e8;padding:7px 9px;border-radius:5px;font-size:12px"></div>
+          <div><div style="color:#666;font-size:11px;margin-bottom:4px">≤5分</div>
+            <input id="sm5" value="${sm.s5||5}" style="width:100%;background:#141414;border:1px solid #2e2e2e;color:#e8e8e8;padding:7px 9px;border-radius:5px;font-size:12px"></div>
+          <div><div style="color:#666;font-size:11px;margin-bottom:4px">≤15分</div>
+            <input id="sm10" value="${sm.s10||10}" style="width:100%;background:#141414;border:1px solid #2e2e2e;color:#e8e8e8;padding:7px 9px;border-radius:5px;font-size:12px"></div>
+          <div><div style="color:#666;font-size:11px;margin-bottom:4px">≤30分</div>
+            <input id="sm20" value="${sm.s20||20}" style="width:100%;background:#141414;border:1px solid #2e2e2e;color:#e8e8e8;padding:7px 9px;border-radius:5px;font-size:12px"></div>
+          <div><div style="color:#666;font-size:11px;margin-bottom:4px">更长</div>
+            <input id="sm30" value="${sm.s30||30}" style="width:100%;background:#141414;border:1px solid #2e2e2e;color:#e8e8e8;padding:7px 9px;border-radius:5px;font-size:12px"></div>
+        </div>
+        <div style="color:#666;font-size:11px;margin-top:6px">帧数 = 时长 ÷ 间隔，没有上限。两小时片子按 30 秒算 = 240 帧。抽出来的帧一律 720 宽起步——低于这个宽度判不了露点</div>
+      </div>
+
+      <button class="pri" onclick="C.savePrescan()">保存</button>
+      <div id="sMsg" style="display:none;padding:10px 12px;border-radius:6px;font-size:13px;margin-top:14px"></div>`;
+  }
+
+  else if(C.sec === 'handoff'){
+    const hc = C.cfg.handoff || {};
+    const on = !!hc.enabled;
+    m.innerHTML = `
+      <h3 style="font-size:17px;color:#eee;font-weight:600;margin-bottom:14px">启用模型辅助</h3>
+
+      <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px;color:#e8e8e8;
+        padding:14px;background:#161616;border:1px solid #262626;border-radius:8px;margin-bottom:16px">
+        <input type="checkbox" id="hOn" ${on?'checked':''}
+          style="width:18px;height:18px;accent-color:#2f6fd0"
+          onchange="C.toggleModel()">
+        <span>启用模型辅助 —— 勾上之后，模型先把每条判一遍，你改</span>
+      </label>
+
+      <div id="envBox" style="display:none"></div>
+
+      <div id="advBox" style="display:none;margin-top:16px"></div>`;
+
+    // 勾上或本来就勾着，自动跑检测
+    if(on) loadEnvBox();
+  }
+
+  else if(C.sec === 'taxonomy'){
+    const tx = C.cfg.taxonomy || {categories:[], severities:[]};
+    const cats = tx.categories || [];
+    const sevs = tx.severities || [];
+    m.innerHTML = `
+      <h3 style="font-size:17px;color:#eee;font-weight:600;margin-bottom:6px">分类与键位</h3>
+      <div style="color:#666;font-size:11px;margin-bottom:18px">
+        改动直接生效到梳理面板。键位写法：ArrowLeft / Numpad0 / F1 / KeyA<br>
+        拖选：每个档位选一个修饰键，按住它再在帧上拖框就是那个档位。想多几个组合就多加几个档位。
+      </div>
+
+      <div style="color:#999;font-size:12px;margin-bottom:8px">分类（标签池）</div>
+      <div id="txCats" style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px">
+        ${cats.map((c,i)=>`
+          <div style="display:flex;gap:6px;align-items:center;background:#141414;
+            border:1px solid #262626;border-radius:6px;padding:7px 10px">
+            <input value="${esc(c.key)}" data-i="${i}" data-f="key" oninput="C.txEdit(this)"
+              style="width:70px;background:#0f0f0f;border:1px solid #2e2e2e;color:#e8e8e8;
+              padding:5px 7px;border-radius:4px;font-size:12px" placeholder="名称">
+            <input type="color" value="${esc(c.color||'#555555')}" data-i="${i}" data-f="color"
+              oninput="C.txEdit(this)"
+              style="width:32px;height:26px;background:none;border:1px solid #2e2e2e;border-radius:4px;padding:1px">
+            <input value="${esc(c.hotkey||'')}" data-i="${i}" data-f="hotkey"
+              readonly onkeydown="C.txKeyCapture(event,this)" onclick="C.txKeyArm(this)"
+              style="width:110px;background:#0f0f0f;border:1px solid #2e2e2e;color:#9cf;
+              padding:5px 7px;border-radius:4px;font-size:11px;font-family:ui-monospace,monospace;
+              cursor:pointer;text-align:center"
+              placeholder="点一下再按键">
+            <input value="${esc(c.drag?c.drag+'+拖':'左键拖')}" data-i="${i}" data-f="drag"
+              readonly onkeydown="C.txDragCapture(event,this)" onclick="C.txDragArm(this)"
+              style="width:96px;background:#0f0f0f;border:1px solid #2e2e2e;color:#bbb;
+              padding:5px 4px;border-radius:4px;font-size:11px;text-align:center;cursor:pointer"
+              title="点一下，然后按住要用的修饰键（不按 = 左键直拖）">
+            ${c.builtin?'<span style="color:#555;font-size:10px">内置</span>':''}
+            ${c.builtin?'':`<span onclick="C.txDelCat(${i})" style="margin-left:auto;color:#e5786e;
+              cursor:pointer;padding:0 4px">×</span>`}
+          </div>`).join('')}
+      </div>
+      <button onclick="C.txAddCat()" style="margin-bottom:22px">＋ 添加分类</button>
+
+      <div style="color:#999;font-size:12px;margin-bottom:8px">补充类标签</div>
+      <div id="txSevs" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
+        ${sevs.map((v,i)=>`
+          <span style="display:inline-flex;align-items:center;gap:5px;background:#141414;
+            border:1px solid #262626;border-radius:14px;padding:5px 4px 5px 12px;font-size:12px">
+            <input value="${esc(v)}" data-i="${i}" oninput="C.txEditSev(this)"
+              style="width:64px;background:none;border:none;color:#e8e8e8;font-size:12px;
+              font-family:inherit;outline:none">
+            <span onclick="C.txDelSev(${i})" style="color:#e5786e;cursor:pointer;padding:0 5px">×</span>
+          </span>`).join('')}
+      </div>
+      <input id="txNewSev" placeholder="新增补充标签，回车添加"
+        onkeydown="if(event.key==='Enter'){C.txAddSev()}"
+        style="width:220px;background:#141414;border:1px solid #2e2e2e;color:#e8e8e8;
+        padding:7px 10px;border-radius:6px;font-size:12px">
+      <button onclick="C.txAddSev()" style="margin-left:6px">＋ 添加</button>
+
+      <div style="color:#999;font-size:12px;margin-bottom:8px;margin-top:22px">操作键</div>
+      <div style="color:#666;font-size:11px;margin-bottom:8px">
+        点一下输入框，然后直接按键。按 Esc 清空。
+      </div>
+      <div id="txKeys" style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px">
+        ${[['prev','上一条'],['next','下一条'],['zoom','放大（再按关掉）']].map(([k,label])=>{
+          const v = (tx.keys && tx.keys[k]) || '';
+          return `<div style="display:flex;gap:8px;align-items:center;background:#141414;
+            border:1px solid #262626;border-radius:6px;padding:7px 10px">
+            <span style="color:#bbb;font-size:12px;width:110px">${label}</span>
+            <input value="${esc(v)}" data-k="${k}"
+              readonly onkeydown="C.txOpCapture(event,this)" onclick="C.txOpArm(this)"
+              style="flex:1;background:#0f0f0f;border:1px solid #2e2e2e;color:#9cf;
+              padding:5px 7px;border-radius:4px;font-size:11px;font-family:ui-monospace,monospace;
+              cursor:pointer;text-align:center"
+              placeholder="点一下再按键">
+          </div>`;
+        }).join('')}
+      </div>
+
+      <div style="margin-top:22px;display:flex;gap:8px">
+        <button class="pri" onclick="C.txSave()">保存</button>
+        <button onclick="C.txReset()">恢复默认</button>
+      </div>
+      <div id="sMsg" style="display:none;padding:10px 12px;border-radius:6px;font-size:13px;margin-top:14px"></div>`;
+  }
+
+}
+
+function msg(t, ok){
+  const el = $('sMsg');
+  if(!el){ toast(t); return; }
+  el.style.display='block';
+  el.style.background = ok ? '#12261a' : '#2a1414';
+  el.style.color = ok ? '#5dd879' : '#e5786e';
+  el.style.border = '1px solid ' + (ok ? '#1f4a2c' : '#4a2020');
+  el.textContent = t;
+}
+
+// ── 环境配置向导 ─────────────────────────────────────
+
+// 环境检测结果直接摆在设置页里，不再弹窗。
+// 新建任务不该被这东西挡住 —— 想配模型的人自己会进这一页看。
+
+// 勾上 = 存配置 + 立刻跑环境检测并逐项显示；取消 = 存配置 + 收起检测
+C.toggleModel = async () => {
+  const on = !!($('hOn') && $('hOn').checked);
+  try{
+    await fetch('/api/config', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({handoff: {enabled: on}})});
+    C.cfg = await (await fetch('/api/config')).json();
+  }catch(e){}
+  const box = $('envBox');
+  if(!on){
+    if(box) box.style.display = 'none';
+    msg('已关闭模型辅助，全部人工判', true);
+    return;
+  }
+  loadEnvBox();
+};
+
+async function loadEnvBox(){
+  const box = $('envBox');
+  if(!box) return;
+  box.style.display = 'block';
+
+  // 先摆出全部检查项，状态待定 —— 后面逐项点掉，让人看得见在查什么
+  const STEPS = [
+    ['dsh',         'dsh 命令行'],
+    ['dsh_home',    '配置目录'],
+    ['profile',     'headless profile'],
+    ['patch',       'profile 补丁'],
+    ['credential',  '凭据'],
+    ['model',       '模型能不能看图'],
+    ['temperament', '模型对这类内容的容错'],
+  ];
+  const rowId = k => 'env_' + k;
+  box.innerHTML = `
+    <div style="padding:14px;background:#141414;border:1px solid #262626;border-radius:8px">
+      <div id="envHead" style="color:#9cc8ff;font-size:12px;margin-bottom:10px">正在检测…</div>
+      ${STEPS.map(([k, name]) => `
+        <div id="${rowId(k)}" style="display:flex;gap:9px;align-items:flex-start;padding:5px 0;font-size:12px;color:#666">
+          <span class="ico" style="width:14px;flex-shrink:0">○</span>
+          <span class="nm">${esc(name)}</span>
+          <span class="detail" style="color:#777;margin-left:auto;text-align:right;max-width:60%"></span>
+        </div>`).join('')}
+    </div>
+    <div id="envTail" style="margin-top:14px"></div>`;
+
+  let e = null;
+  try{
+    e = await (await fetch('/api/env/check')).json();
+  }catch(err){
+    $('envHead').innerHTML = '<span style="color:#d4713a">检测请求失败，后台没响应</span>';
+    return;
+  }
+  const byKey = {};
+  for(const it of (e.items || [])) byKey[it.key] = it;
+
+  // 逐项点亮，每项 90ms —— 一次全点亮看不出「在查」，像瞬间出结果
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  for(const [k] of STEPS){
+    const row = document.getElementById(rowId(k));
+    if(!row) continue;
+    const it = byKey[k];
+    row.querySelector('.ico').textContent = '…';
+    row.querySelector('.ico').style.color = '#9cc8ff';
+    row.style.color = '#bbb';
+    await sleep(90);
+    if(!it){
+      row.querySelector('.ico').textContent = '－';
+      row.querySelector('.ico').style.color = '#555';
+      row.querySelector('.detail').textContent = '未检测';
+      continue;
+    }
+    if(it.ok){
+      row.querySelector('.ico').textContent = '✓';
+      row.querySelector('.ico').style.color = '#3fb950';
+      row.querySelector('.detail').textContent = String(it.value || '').slice(0, 60);
+      row.querySelector('.detail').style.color = '#666';
+    }else{
+      row.querySelector('.ico').textContent = '✗';
+      row.querySelector('.ico').style.color = '#d4713a';
+      row.querySelector('.detail').textContent = String(it.lack || '未通过').slice(0, 60);
+      row.querySelector('.detail').style.color = '#d4713a';
+    }
+  }
+
+  // 结论 + 怎么办
+  const bad = (e.items || []).filter(x => !x.ok);
+  const tail = $('envTail');
+  $('envHead').textContent = bad.length ? ('检测完成：' + bad.length + ' 项没过') : '检测完成：全部通过';
+
+  if(!bad.length){
+    tail.innerHTML = `
+      <div style="padding:14px;background:#12200f;border:1px solid #1f3d1a;border-radius:8px">
+        <div style="color:#3fb950;font-size:13px;font-weight:600;margin-bottom:6px">可以用了</div>
+        <div style="color:#8a9a86;font-size:12px;line-height:1.8">
+          回任务卡片点「重初筛」或者新建任务时勾模型，模型会先把每条判一遍。
+        </div>
+      </div>`;
+    return;
+  }
+
+  const todo = bad.map(x => `
+    <div style="padding:12px 0;border-top:1px solid #222">
+      <div style="color:#d4713a;font-size:12px;font-weight:600">${esc(x.name)}</div>
+      ${x.impact ? `<div style="color:#8a7a6a;font-size:11px;margin-top:5px;line-height:1.7">${esc(x.impact)}</div>` : ''}
+      ${x.fix ? `<div style="color:#7aa8d4;font-size:11px;margin-top:5px;line-height:1.7">${esc(x.fix)}</div>` : ''}
+    </div>`).join('');
+
+  const handoffPrompt = '帮我把这台机器的模型辅助环境配好。缺的是：'
+    + bad.map(x => x.name + '（' + (x.lack || '') + '）').join('；')
+    + '。用完告诉我怎么验证。';
+
+  tail.innerHTML = `
+    <div style="padding:14px;background:#1e1512;border:1px solid #3d2a1f;border-radius:8px">
+      <div style="color:#d4a017;font-size:13px;font-weight:600;margin-bottom:8px">
+        还不能用，${bad.length} 项没过
+      </div>
+      ${todo}
+      <div style="margin-top:14px;padding-top:12px;border-top:1px solid #2a2018">
+        <div style="color:#999;font-size:12px;margin-bottom:7px">
+          自己不想折腾的话，把下面这段丢给 harness，让它配：
+        </div>
+        <textarea readonly id="envPrompt" style="width:100%;height:64px;background:#0f0f0f;border:1px solid #2e2e2e;
+          color:#bbb;padding:8px 10px;border-radius:6px;font-size:11px;font-family:ui-monospace,monospace;
+          resize:vertical">${esc(handoffPrompt)}</textarea>
+        <div style="margin-top:8px;display:flex;gap:8px">
+          <button onclick="copyEnvPrompt()" style="font-size:12px">复制这段</button>
+          <button onclick="loadEnvBox()" style="font-size:12px">重新检测</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function copyEnvPrompt(){
+  const t = $('envPrompt');
+  if(!t) return;
+  t.select(); t.setSelectionRange(0, 99999);
+  try{ document.execCommand('copy'); msg('已复制，粘给 harness 就行', true); }
+  catch(e){ msg('复制失败，手动选中复制', false); }
+}
+
+
+
+function showEnvWizard(e){
+  const blocks = e.items.filter(x=>!x.ok && x.level==='block');
+  const warns  = e.items.filter(x=>!x.ok && x.level!=='block');
+  const oks    = e.items.filter(x=>x.ok);
+
+  const itemHtml = (it, isBlock)=>{
+    const col = isBlock ? '#d4713a' : '#d4a017';
+    return `<div style="padding:12px 0;border-bottom:1px solid #1e1e1e">
+      <div style="display:flex;gap:9px;align-items:baseline">
+        <span style="color:${col};font-size:11px;font-weight:600;flex-shrink:0">${isBlock?'缺少':'注意'}</span>
+        <span style="color:#e8e8e8;font-size:13px;font-weight:600">${esc(it.name)}</span>
+      </div>
+      ${it.lack ? `<div style="color:#999;font-size:12px;margin:6px 0 0 42px">${esc(it.lack)}</div>` : ''}
+      ${it.impact ? `<div style="color:#8a7a6a;font-size:12px;margin:6px 0 0 42px;line-height:1.8">
+        <b style="color:#9a8a7a">会导致：</b>${esc(it.impact)}</div>` : ''}
+      ${it.fix ? `<div style="color:#7aa8d4;font-size:12px;margin:6px 0 0 42px;line-height:1.8">
+        <b>怎么补：</b>${esc(it.fix)}</div>` : ''}
+    </div>`;
+  };
+
+  const okHtml = oks.length ? `<div style="padding:10px 0;color:#3fb950;font-size:12px">
+    已通过 ${oks.length} 项：${oks.map(x=>esc(x.name)).join(' · ')}</div>` : '';
+
+  const html = `
+    <div style="max-width:720px">
+      <h3 style="font-size:18px;color:#eee;font-weight:600;margin-bottom:6px">环境检测</h3>
+      <div style="color:#888;font-size:12px;margin-bottom:18px">
+        ${e.blocking ? `<b style="color:#d4713a">有 ${e.blocking} 项缺失，模型辅助跑不起来。</b>`
+                     : `<b style="color:#3fb950">全部通过，模型辅助可以用了。</b>`}
+      </div>
+
+      ${blocks.length ? `<div style="margin-bottom:18px">${blocks.map(x=>itemHtml(x,true)).join('')}</div>` : ''}
+      ${warns.length ? `<div style="margin-bottom:18px">${warns.map(x=>itemHtml(x,false)).join('')}</div>` : ''}
+
+      ${okHtml}
+
+      <div style="margin-top:20px;padding:14px;background:#141414;border:1px solid #262626;border-radius:8px">
+        <div style="color:#bbb;font-size:12px;line-height:1.9">
+          <b style="color:#e8e8e8">两种用法的区别，一句话：</b><br>
+          <span style="color:#999">不配环境 →</span> 扫描、抽帧、网格图、人工判档、导出，全都能用。
+          模型辅助这一层空着，每条自己判。<br>
+          <span style="color:#9cc8ff">配好环境 →</span> 在上面那层之上，模型先起草每条档位和依据，
+          人改。改一条记一条。
+        </div>
+      </div>
+
+      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:22px">
+        <button onclick="closeEnvWizard()">不配，直接建任务</button>
+        <button class="pri" onclick="C.runEnvSetup()">${e.blocking ? '尝试自动配置' : '重新检测'}</button>
+      </div>
+      <div id="envMsg" style="display:none;margin-top:14px;padding:12px;border-radius:6px;font-size:12px;
+        white-space:pre-wrap;line-height:1.8;background:#141414;border:1px solid #262626"></div>
+    </div>`;
+
+  let m = $('mEnv');
+  if(!m){
+    m = document.createElement('div');
+    m.id = 'mEnv';
+    m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.78);display:flex;align-items:center;'+
+                      'justify-content:center;z-index:9999;padding:30px;overflow:auto';
+    m.innerHTML = '<div style="background:#181818;border:1px solid #2a2a2a;border-radius:12px;'+
+                  'padding:26px;max-height:92vh;overflow:auto"></div>';
+    document.body.appendChild(m);
+  }
+  m.firstElementChild.innerHTML = html;
+  m.style.display = 'flex';
+}
+
+function closeEnvWizard(){
+  const m = $('mEnv');
+  if(m) m.style.display = 'none';
+  $('nName').value='';
+  $('mNew').classList.add('on');
+  setTimeout(()=>$('nName').focus(), 50);
+}
+
+C.runEnvSetup = async ()=>{
+  const box = $('envMsg');
+  if(box){ box.style.display='block'; box.style.color='#bbb'; box.textContent='正在配置…'; }
+  try{
+    const r = await (await fetch('/api/env/setup', {method:'POST'})).json();
+    const d = (r.done||[]).join('\n');
+    const m = (r.manual||[]).map((x,i)=>`${i+1}. ${x}`).join('\n');
+    const okN = r.probe ? r.probe.passed : 0;
+    const allN = r.probe ? r.probe.total : 0;
+    if(box){
+      box.textContent =
+        (d ? '已自动完成：\n' + d + '\n\n' : '') +
+        (m ? '还需要手动做：\n' + m + '\n\n' : '') +
+        `配置后检测：${okN}/${allN} 项通过`;
+      box.style.color = (m.length ? '#d4a017' : '#3fb950');
+    }
+    if(r.probe && r.probe.ready){
+      setTimeout(()=>{ closeEnvWizard(); msg('环境已就绪，可以开始用了', true); }, 1600);
+    }
+  }catch(err){
+    if(box){ box.style.display='block'; box.style.color='#d4713a'; box.textContent='配置失败：'+err; }
+  }
+};
+
+// 设置页「新建任务默认值」的抽帧模式卡片点选（R() 里的 onclick="C.radio(this)"）。
+// 这个函数以前不存在：点卡片只会让原生 radio 的圆点跑过去，卡片边框/底色不动 —— 看着就像选错了。
+C.radio = (el) => {
+  if(!el || !el.parentNode) return;
+  const box = el.parentNode;
+  box.querySelectorAll(':scope > label').forEach(x=>{
+    x.classList.remove('on');
+    x.style.borderColor = '#262626';
+    x.style.color = '#bbb';
+    x.style.background = '#141414';
+  });
+  el.classList.add('on');
+  el.style.borderColor = '#2f6fd0';
+  el.style.color = '#e8e8e8';
+  el.style.background = '#16202e';
+  const rd = el.querySelector('input');
+  if(rd) rd.checked = true;
+};
+C.savePrescan = async () => {
+  const v = id => parseInt(($(id) ? $(id).value : "0"), 10) || 0;
+  const fmEl = document.querySelector("input[name=fm]:checked");
+  const body = {
+    frame_mode: fmEl ? fmEl.value : "both",
+    sample: { s1: v("sm1"), s5: v("sm5"), s10: v("sm10"), s20: v("sm20"), s30: v("sm30") },
+  };
+  const psEl = document.querySelector("input[name=psM]:checked");
+  if(psEl) body.prescan = { model_first: psEl.value === "1" };
+  try{
+    await (await fetch("/api/config", {method:"POST",
+      headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)})).json();
+    C.cfg = await (await fetch("/api/config")).json();
+    msg("已保存", true);
+  }catch(e){ msg("保存失败：" + (e && e.message || e), false); }
+};
+
+// ── 交接判定 ──────────────────────────────────────────
+C.saveHandoff = async () => {
+  const v = id => ($(id) ? $(id).value.trim() : '');
+  const body = { handoff: {
+    enabled: $('hOn') ? $('hOn').checked : false,
+    dsh: v('hDsh') || 'dsh',
+    profile: v('hProf') || 'headless',
+    permission_mode: v('hPmode') || 'danger-full-access',
+    api_key_env: v('hKeyenv') || 'DEEPSEEK_API_KEY',
+    frames_per_item: parseInt(v('hFrames') || '4', 10) || 4,
+    frame_width: parseInt(v('hWidth') || '1280', 10) || 1280,
+    timeout_sec: parseInt(v('hTimeout') || '7200', 10) || 7200,
+  }};
+  try{
+    await (await fetch('/api/config', {method:'POST',
+      headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)})).json();
+    C.cfg = C.cfg || {}; C.cfg.handoff = body.handoff;
+    msg('交接设置已保存', true);
+  }catch(e){ msg('保存失败：' + (e && e.message || e), false); }
+};
+
+C.buildHandoff = async () => {
+  msg('正在生成案卷，抽帧要几分钟，别关窗口', true);
+  try{
+    const d = await (await fetch('/api/handoff?build=1&mode=all')).json();
+    if(d.ok){
+      msg('案卷已生成\n目录：' + d.dir + '\n条目：' + d.items + ' 条\n\n' +
+          '打开目录看 README.md 和帧，确认无误再点「生成并交给 agent」', true);
+    } else msg('生成失败：' + (d.err || '未知'), false);
+  }catch(e){ msg('生成失败：' + (e && e.message || e), false); }
+};
+
+C.runHandoff = async () => {
+  msg('正在生成案卷并交给 agent，抽帧几分钟、判定可能几十分钟，别关窗口', true);
+  try{
+    const d = await (await fetch('/api/handoff?run=1&mode=pending')).json();
+    if(d.ok){
+      msg('已交给 agent\n目录：' + d.dir + '\n待判：' + d.items + ' 条\n\n' +
+          '进度看左侧卡片第 3 步，判定完成会自动导回', true);
+    } else msg('失败：' + (d.err || '未知'), false);
+  }catch(e){ msg('失败：' + (e && e.message || e), false); }
+};
+
+C.go = sec => { C.sec = sec; C.txBuf = null; renderNav(); renderMid(); };
+
+// 手动重试：把当前挂载的卷重新扫一遍，按序列号找回路径
+C.remap = async ()=>{
+  try{
+    const r = await fetch('/api/remap', {method:'POST'}).then(x=>x.json());
+    if(r.ok){
+      msg(`重映射完成：找回 ${r.remapped || 0} 条${r.missing ? '，仍缺 ' + r.missing + ' 条' : ''}`,
+          !r.missing);
+      await loadTasks();   // 本页没有 renderList，它属于梳理页
+    }else{
+      msg(r.msg || '重映射失败', false);
+    }
+  }catch(e){ msg('重映射失败', false); }
+};
+
+async function postCfg(obj){
+  const r = await fetch('/api/config', {method:'POST',
+    headers:{'Content-Type':'application/json'}, body: JSON.stringify(obj)});
+  return await r.json();
+}
+
+
+
+// 一次存三项：密钥 + 地址 + 模型
+
+
+C.saveMode = async ()=>{
+  const v = document.querySelector('input[name=md]:checked')?.value || 'both';
+  const r = await postCfg(Object.assign({}, C.cfg, {mode: v}));
+  if(r.ok || r === true){ C.cfg = await (await fetch('/api/config')).json(); msg('已保存：' + v, true); }
+  else msg('保存失败', false);
+};
+
+// ── 绑定 ──
+$('btnNew').onclick = ()=>{
+  // 弹窗先出。原来这里要 await /api/env/check，那个接口要探测 dsh、ffmpeg、
+  // profile 文件，实测 3 秒以上 —— 点一下等三秒，像卡死了。
+  // 环境检测挪到弹窗之后异步做，需要向导再切过去。
+  $('nName').value = '';
+  $('mNew').classList.add('on');
+  setTimeout(()=>$('nName').focus(), 50);
+  applyHandoffGate();
+
+  // 环境检测不在这里弹。想配模型去「设置 → 用模型先判一遍」，那页有检测结果。
+};
+$('btnImport').onclick = C.imp;
+$('btnImportData').onclick = C.impData;
+async function openSettings(sec){
+  C.cfg = await (await fetch('/api/config')).json();
+  if(sec) C.sec = sec;
+  $('mSet').classList.add('on');
+  const mid = $('sMid');
+  if(mid) mid.style.display = 'none';
+  renderNav(); renderMid();
+  if(typeof renderMain === 'function') renderMain();
+}
+$('btnSet').onclick = ()=> openSettings();
+
+// 梳理页的「设置键位」按钮带 ?settings=taxonomy 过来，直接开那一页
+(function(){
+  const sp = new URLSearchParams(location.search).get('settings');
+  if(sp){
+    const go = ()=> openSettings(sp);
+    if(document.readyState === 'complete') go();
+    else window.addEventListener('load', go);
+  }
+})();
+// 所有单选组统一处理：点哪个，只有那个亮
+document.addEventListener('click', e=>{
+  const lb = e.target.closest('.radios label');
+  if(!lb) return;
+  const box = lb.parentNode;
+  box.querySelectorAll(':scope > label').forEach(x=>{
+    x.classList.remove('on');
+    x.style.borderColor = '#262626';
+    x.style.color = '#bbb';
+    x.style.background = '#0f0f0f';
+  });
+  lb.classList.add('on');
+  lb.style.borderColor = '#2f6fd0';
+  lb.style.color = '#e8e8e8';
+  lb.style.background = '#16202e';
+  const rd = lb.querySelector('input');
+  if(rd) rd.checked = true;
+});
+document.addEventListener('keydown', e=>{ if(e.key==='Escape'){
+  document.querySelectorAll('.mask.on').forEach(m=>m.classList.remove('on'));
+}});
+
+
+// 交接模式没启用，就不给「模型先行起草」这个选项 ——
+// 选了也跑不了，摆在那里只会让人以为被承诺了什么。
+async function loadHandoffFlag(){
+  try{
+    const c = await (await fetch('/api/config')).json();
+    C.handoffOn = !!(c.handoff && c.handoff.enabled);
+  }catch(e){ C.handoffOn = false; }
+  return C.handoffOn;
+}
+
+// 第三阶段（模型初筛）只在启用交接时露出来。
+// 没配 agent 还摆一排「立即初筛/低谷运行/完毕即停」，等于许诺一个跑不了的东西。
+async function applyPgGate(taskWantsModel){
+  // 第三阶段露不露，看两条：
+  //   1 全局：交接/模型辅助开了没（handoff.enabled）
+  //   2 这条任务：建的时候选的是「模型先判」还是「人工」
+  // 只看全局的话，人工任务也会摆一排「立即初筛 / 低谷运行 / 完毕即停」，
+  // 等于许诺一个这条任务根本不会跑的东西。
+  let enabled = false;
+  try{
+    const c = await (await fetch('/api/config')).json();
+    enabled = !!(c.handoff && c.handoff.enabled);
+  }catch(e){}
+  let want = enabled;
+  if(typeof taskWantsModel === 'boolean') want = enabled && taskWantsModel;
+  const el = document.getElementById('pgs3');
+  if(el) el.style.display = want ? '' : 'none';
+}
+
+async function applyHandoffGate(){
+  let on = false;
+  try{
+    const c = await (await fetch('/api/config')).json();
+    on = !!(c.handoff && c.handoff.enabled);
+  }catch(e){}
+  const lb = $('lbModel');
+  const tip = $('moTip');
+  if(on){
+    if(lb) lb.style.display = '';
+    if(tip) tip.textContent = '模型起草要环境配好，配不上就人工判';
+  }else{
+    if(lb) lb.style.display = 'none';
+    const m0 = document.querySelector('input[name=mo][value="0"]');
+    if(m0){
+      m0.checked = true;
+      document.querySelectorAll('#nModel label').forEach(x=>x.classList.remove('on'));
+      const p = m0.closest('label');
+      if(p) p.classList.add('on');
+    }
+    if(tip) tip.textContent = '抽帧时就能进梳理（已抽好的条目随抽随见），逐条判定。要模型起草，先去设置里启用交接判定';
+  }
+}
+
+C.toggleSched = () => {};
+document.addEventListener('click', e => {
+  const sc = e.target.closest('#nSched label');
+  if(sc){
+    const v = sc.dataset.v;
+    const tip = $('schedPeakTip');
+    if(tip) tip.style.display = v === 'offpeak' ? 'block' : 'none';
+  }
+});
+
+// ── 分类与键位 ──
+C.txBuf = null;
+function txGet(){
+  if(!C.txBuf){
+    const tx = JSON.parse(JSON.stringify(C.cfg.taxonomy || {}));
+    tx.categories = tx.categories || [];
+    tx.severities = tx.severities || [];
+    tx.keys = tx.keys || {};
+    C.txBuf = tx;
+  }
+  return C.txBuf;
+}
+C.txEdit = el => {
+  const tx = txGet();
+  const i = +el.dataset.i, f = el.dataset.f;
+  if(tx.categories[i]) tx.categories[i][f] = el.value;
+};
+C.txEditKey = (el) => {
+  const tx = txGet();
+  tx.keys = tx.keys || {};
+  tx.keys[el.dataset.k] = el.value.trim();
+};
+C.txDragArm = (el) => {
+  el.dataset.arm = '1';
+  el.value = '按住修饰键…';
+  el.style.borderColor = '#2f6fd0';
+  el.focus();
+};
+
+C.txDragCapture = (event, el) => {
+  const e = event;
+  const M = {Shift:'Shift', Control:'Ctrl', Alt:'Alt', Meta:'Meta'};
+  if(e.key === 'Escape'){ e.preventDefault(); C._setDrag(el, ''); return; }
+  if(!M[e.key]) return;
+  e.preventDefault();
+  C._setDrag(el, M[e.key]);
+};
+
+C._setDrag = (el, v) => {
+  el.value = v ? v + '+拖' : '左键拖';
+  el.dataset.arm = '';
+  el.style.borderColor = '#2e2e2e';
+  const tx = txGet();
+  const i = +el.dataset.i;
+  if(tx.categories && tx.categories[i]) tx.categories[i].drag = v;
+  el.blur();
+};
+
+C.txKeyArm = (el) => {
+  el.dataset.arm = '1';
+  el.value = '按键…';
+  el.style.borderColor = '#2f6fd0';
+  el.focus();
+};
+
+C.txKeyCapture = (event, el) => {
+  const e = event;
+  e.preventDefault();
+  if(e.key === 'Escape'){
+    el.value = '';
+    el.dataset.arm = '';
+    el.style.borderColor = '#2e2e2e';
+    const tx = txGet();
+    const i = +el.dataset.i;
+    if(tx.categories && tx.categories[i]) tx.categories[i].hotkey = '';
+    el.blur();
+    return;
+  }
+  if(['Control','Shift','Alt','Meta'].includes(e.key)) return;
+  const k = e.code || e.key;
+  el.value = k;
+  el.dataset.arm = '';
+  el.style.borderColor = '#2e2e2e';
+  const tx = txGet();
+  const i = +el.dataset.i;
+  if(tx.categories && tx.categories[i]) tx.categories[i].hotkey = k;
+  el.blur();
+};
+
+C.txOpArm = (el) => {
+  el.dataset.arm = '1';
+  el.value = '按键…';
+  el.style.borderColor = '#2f6fd0';
+  el.focus();
+};
+
+C.txOpCapture = (event, el) => {
+  const e = event;
+  e.preventDefault();
+  if(e.key === 'Escape'){
+    el.value = '';
+    el.dataset.arm = '';
+    el.style.borderColor = '#2e2e2e';
+    const tx = txGet(); tx.keys[el.dataset.k] = '';
+    el.blur();
+    return;
+  }
+  if(['Control','Shift','Alt','Meta'].includes(e.key)) return;
+  const k = e.code || e.key;
+  el.value = k;
+  el.dataset.arm = '';
+  el.style.borderColor = '#2e2e2e';
+  const tx = txGet(); tx.keys[el.dataset.k] = k;
+  el.blur();
+};
+
+C.txEditSev = el => {
+  const tx = txGet();
+  tx.severities[+el.dataset.i] = el.value;
+};
+C.txAddCat = () => {
+  const tx = txGet();
+  tx.categories.push({key:'新分类', color:'#666666', text:'#ffffff', hotkey:'', builtin:false});
+  C.txBuf = tx; renderMain();
+};
+C.txDelCat = i => {
+  const tx = txGet();
+  tx.categories.splice(i, 1);
+  C.txBuf = tx; renderMain();
+};
+C.txAddSev = () => {
+  const el = $('txNewSev');
+  const v = (el && el.value || '').trim();
+  if(!v) return;
+  const tx = txGet();
+  if(!tx.severities.includes(v)) tx.severities.push(v);
+  C.txBuf = tx; renderMain();
+};
+C.txDelSev = i => {
+  const tx = txGet();
+  tx.severities.splice(i, 1);
+  C.txBuf = tx; renderMain();
+};
+C.txSave = async () => {
+  const tx = txGet();
+  const r = await postCfg(Object.assign({}, C.cfg, {taxonomy: tx}));
+  if(r.ok || r === true){
+    C.cfg = await (await fetch('/api/config')).json();
+    C.txBuf = null;
+    msg('已保存，梳理面板刷新后生效', true);
+  } else msg('保存失败', false);
+};
+C.txReset = () => {
+  C.txBuf = {
+    categories: [
+      {key:'分类1', color:'#c0392b', text:'#ffffff', hotkey:'ArrowLeft',  drag:'',      builtin:true},
+      {key:'分类2', color:'#d4a017', text:'#111111', hotkey:'ArrowRight', drag:'Shift', builtin:true},
+      {key:'分类3', color:'#2e7d32', text:'#ffffff', hotkey:'Numpad0',    drag:'Ctrl',  builtin:true},
+      {key:'分类4', color:'#4a9eff', text:'#000000', hotkey:'Numpad1',    drag:'Alt',   builtin:true},
+    ],
+    severities: ['补充1','补充2','补充3','补充4','补充5'],
+    keys: {prev:'ArrowUp', next:'ArrowDown', zoom:'ControlRight'},
+  };
+  renderMain();
+  msg('已恢复默认，点保存才写入', true);
+};
+
+
+
+C.autoTick = setInterval(async ()=>{
+  const running = C.tasks.some(t => t.stage && (
+    (t.stage.extract && ['running','paused','waiting'].includes(t.stage.extract.status)) ||
+    (t.stage.screen  && ['running','paused','waiting'].includes(t.stage.screen.status))
+  ));
+  if(running) await loadTasks();
+}, 3000);
+
+loadVersion();
+loadTasks();
+</script>
+
+<script>
+// 目录选择器 —— 结构照 DuplicateCleaner 的「可操作文件夹 / 搜索位置」双栏
+// 左栏：树，每个节点都能展开，点 ＋ 加到右边
+// 右栏：已选列表，带表头和每行的「已包含 / 扫描子目录 / 移除」
+(function(){
+if(window.Picker) return;
+
+const CSS = `
+#pkMask{position:fixed;inset:0;background:rgba(0,0,0,.86);display:none;align-items:center;
+  justify-content:center;z-index:9500}
+#pkMask.on{display:flex}
+#pkWin{width:min(1180px,95vw);height:min(720px,90vh);background:#101010;border:1px solid #2e2e2e;
+  border-radius:8px;display:flex;flex-direction:column;overflow:hidden;
+  box-shadow:0 20px 60px rgba(0,0,0,.6)}
+#pkTop{display:flex;align-items:center;gap:12px;padding:13px 20px;border-bottom:1px solid #262626;
+  background:#1a1a1a}
+#pkTop h3{font-size:14px;color:#eee;font-weight:600;margin:0}
+#pkTop .sp{flex:1}
+#pkTop .hint{color:#666;font-size:11px}
+#pkBody{flex:1;display:flex;min-height:0}
+
+/* ── 左栏树 ── */
+#pkLeft{width:390px;border-right:1px solid #262626;display:flex;flex-direction:column;background:#131313}
+#pkLHead{padding:10px 16px;border-bottom:1px solid #262626;background:#1a1a1a;
+  color:#bbb;font-size:12px;display:flex;align-items:center;gap:8px;font-weight:500}
+#pkTree{flex:1;overflow:auto;padding:4px 0}
+.pkrow{display:flex;align-items:center;gap:4px;padding:4px 8px;cursor:pointer;font-size:13px;
+  color:#ccc;user-select:none;white-space:nowrap;line-height:20px}
+.pkrow:hover{background:#1e1e1e}
+.pkrow.sel{background:#1b2a42;color:#cfe4ff}
+.pkrow .tw{width:16px;height:16px;display:flex;align-items:center;justify-content:center;
+  color:#777;font-size:9px;flex:0 0 16px;border-radius:2px}
+.pkrow .tw:hover{background:#333;color:#fff}
+.pkrow .ic{width:15px;flex:0 0 15px;text-align:center;font-size:12px}
+.pkrow .nm{flex:1;overflow:hidden;text-overflow:ellipsis}
+.pkrow .ct{color:#555;font-size:10px;flex:0 0 auto;margin-right:4px}
+.pkrow .op{width:18px;height:18px;flex:0 0 18px;display:flex;align-items:center;
+  justify-content:center;border-radius:3px;color:#666;font-size:13px;font-weight:bold}
+.pkrow .op:hover{background:#2a4a6a;color:#9cf}
+.pkrow .op.in{color:#3fb950}
+.pkrow .op.in:hover{background:#2a1a1a;color:#e5786e}
+.pkload{padding:6px 34px;color:#555;font-size:11px}
+
+/* ── 右栏已选 ── */
+#pkRight{flex:1;display:flex;flex-direction:column;background:#0d0d0d;min-width:0}
+#pkRHead{padding:10px 16px;border-bottom:1px solid #262626;background:#1a1a1a;
+  color:#bbb;font-size:12px;display:flex;align-items:center;gap:8px;font-weight:500}
+#pkRHead .n{color:#5a8;font-weight:normal}
+#pkTable{flex:1;overflow:auto}
+#pkTHead{display:grid;grid-template-columns:44px 1fr 84px 104px 84px;gap:0;
+  padding:7px 14px;border-bottom:1px solid #262626;background:#141414;
+  color:#777;font-size:11px;position:sticky;top:0}
+#pkTHead span{padding:0 6px}
+.pktr{display:grid;grid-template-columns:44px 1fr 84px 104px 84px;gap:0;
+  padding:8px 14px;border-bottom:1px solid #1a1a1a;align-items:center;font-size:12px}
+.pktr:hover{background:#141414}
+.pktr > div{padding:0 6px;min-width:0}
+.pktr .idx{color:#555;text-align:center}
+.pktr .p{color:#ddd;font-family:ui-monospace,monospace;font-size:11px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pktr .btn{display:inline-flex;align-items:center;gap:4px;background:#1a1a1a;border:1px solid #2a2a2a;
+  color:#9a9a9a;padding:3px 8px;border-radius:4px;font-size:11px;cursor:pointer}
+.pktr .btn:hover{background:#242424;color:#ddd}
+.pktr .btn.ok{border-color:#1f4a2c;background:#12261a;color:#5dd879}
+.pktr .rm{cursor:pointer;color:#e5786e;font-size:14px;padding:0 4px}
+.pktr .rm:hover{color:#ff8a7a}
+#pkEmpty{color:#555;text-align:center;padding:70px 20px;font-size:12px;line-height:2.2}
+
+/* ── 底栏 ── */
+#pkFoot{display:flex;align-items:center;gap:10px;padding:13px 20px;
+  border-top:1px solid #262626;background:#1a1a1a}
+#pkFoot .info{color:#777;font-size:12px;flex:1}
+#pkFoot button{background:#1e1e1e;border:1px solid #2e2e2e;color:#ccc;padding:8px 20px;
+  border-radius:6px;font-size:13px;cursor:pointer;font-family:inherit}
+#pkFoot button:hover{background:#282828;color:#fff}
+#pkFoot button.pri{background:#2f6fd0;border-color:#2f6fd0;color:#fff}
+#pkFoot button.pri:hover{background:#3a7de0}
+#pkFoot button.pri:disabled{background:#1a2230;border-color:#243040;color:#556;cursor:not-allowed}
+`;
+
+const st = document.createElement('style');
+st.textContent = CSS;
+document.head.appendChild(st);
+
+document.body.insertAdjacentHTML('beforeend', `
+<div id="pkMask"><div id="pkWin">
+  <div id="pkTop">
+    <h3>选择扫描目录</h3>
+    <span class="sp"></span>
+    <span class="hint">左侧点 ＋ 加入，右侧 × 移除。可加多个目录，扫描时合并处理</span>
+  </div>
+  <div id="pkBody">
+    <div id="pkLeft">
+      <div id="pkLHead">📁 可操作文件夹</div>
+      <div id="pkTree"></div>
+    </div>
+    <div id="pkRight">
+      <div id="pkRHead">📌 搜索位置 <span class="n" id="pkCount"></span></div>
+      <div id="pkTable">
+        <div id="pkTHead">
+          <span></span><span>文件夹</span><span>状态</span>
+          <span>扫描子目录</span><span>操作</span>
+        </div>
+        <div id="pkRows"></div>
+      </div>
+    </div>
+  </div>
+  <div id="pkFoot">
+    <span class="info" id="pkInfo">未选择目录</span>
+    <button id="pkCancel" onclick="Picker.cancel()">取消</button>
+    <button class="pri" id="pkOk" onclick="Picker.ok()" disabled>确定并开始扫描</button>
+  </div>
+</div></div>`);
+
+const P = {
+  sel: [],          // [{path, recurse:true}]
+  expanded: {},     // path -> bool
+  kids: {},         // path -> [node]
+  loading: {},      // path -> bool
+  onDone: null,
+  onCancel: null,
+  task: '',
+};
+
+function esc(v){ return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+function isIn(p){ return P.sel.some(x => x.path === p); }
+function q(p){ return "'" + String(p).replace(/\\/g,'\\\\').replace(/'/g,"\\'") + "'"; }
+
+// ── 左树 ──
+async function loadKids(path){
+  if(P.kids[path] !== undefined || P.loading[path]) return;  // [] 也是 truthy，必须用 !== undefined
+  P.loading[path] = true;
+  try{
+    P.kids[path] = await (await fetch('/api/tree?path=' + encodeURIComponent(path))).json();
+  }catch(e){ P.kids[path] = []; }
+  P.loading[path] = false;
+}
+
+window.__PK = () => ({ P, renderTree, fillTree, repaintTree, b64 });
+
+async function renderTree(){
+  const box = document.getElementById('pkTree');
+  if(!box) return;
+  let drives;
+  try{ drives = await (await fetch('/api/tree')).json(); }
+  catch(e){ drives = []; }
+  for(const d of drives){
+    if(P.expanded[d.path] === undefined) P.expanded[d.path] = true;
+  }
+  box.innerHTML = drives.map(d => rowHTML(d, 0)).join('');
+  for(const d of drives){
+    if(P.expanded[d.path]) await fillTree(d.path, 1);
+  }
+}
+
+function b64(s){ return 'k' + btoa(unescape(encodeURIComponent(s))).replace(/[^A-Za-z0-9]/g,''); }
+
+function rowHTML(n, depth){
+  const pad = 8 + depth * 15;
+  const open = P.expanded[n.path];
+  const hasKids = !n.drive ? true : true;   // 盘符也允许展开
+  const tw = hasKids
+    ? `<span class="tw" onclick="event.stopPropagation();Picker.expand(${q(n.path)},${depth})">${open?'▼':'▶'}</span>`
+    : '<span class="tw"></span>';
+  const ic = n.drive ? '💽' : (open ? '📂' : '📁');
+  const cnt = n.drive ? '' : `<span class="ct">${n.dirs||0}/${n.files||0}</span>`;
+  const inSel = isIn(n.path);
+  const op = `<span class="op${inSel?' in':''}" onclick="event.stopPropagation();Picker.pick(${q(n.path)})"
+      title="${inSel?'已在搜索位置，点击移除':'加入搜索位置'}">${inSel?'✓':'+'}</span>`;
+  return `<div class="pkrow${inSel?' sel':''}" style="padding-left:${pad}px"
+      onclick="Picker.expand(${q(n.path)},${depth})">
+      ${tw}<span class="ic">${ic}</span><span class="nm" title="${esc(n.path)}">${esc(n.name)}</span>${cnt}${op}
+    </div>
+    <div class="pkchildren" id="kids_${b64(n.path)}"></div>`;
+}
+
+// ── 右栏 ──
+function renderSel(){
+  const rows = document.getElementById('pkRows');
+  const n = P.sel.length;
+  document.getElementById('pkCount').textContent = n ? `(${n})` : '';
+  document.getElementById('pkInfo').textContent = n ? `已选 ${n} 个目录` : '未选择目录';
+  document.getElementById('pkOk').disabled = !n;
+  if(!n){
+    rows.innerHTML = `<div id="pkEmpty">右侧还没有目录<br>在左边点文件夹旁的 <b style="color:#9cf">＋</b> 加入</div>`;
+    return;
+  }
+  rows.innerHTML = P.sel.map((it, i) => `
+    <div class="pktr">
+      <div class="idx">${i+1}</div>
+      <div class="p" title="${esc(it.path)}">${esc(it.path)}</div>
+      <div><span class="btn ok">✓ 已包含</span></div>
+      <div><span class="btn" onclick="Picker.toggleRec(${i})">${it.recurse?'包含子目录':'仅当前层'}</span></div>
+      <div><span class="rm" onclick="Picker.rm(${i})">×</span></div>
+    </div>`).join('');
+}
+
+// ── 对外 ──
+window.Picker = {
+  open(task, onDone, onCancel){
+    P.task = task || '';
+    P.onDone = onDone || null;
+    P.onCancel = onCancel || null;
+    P.sel = [];
+    P.expanded = {};
+    P.kids = {};
+    P.loading = {};
+    document.getElementById('pkMask').classList.add('on');
+    renderSel();
+    renderTree();
+  },
+  close(){ document.getElementById('pkMask').classList.remove('on'); },
+
+  cancel(){
+    const cb = P.onCancel;
+    P.onDone = null;
+    P.onCancel = null;
+    Picker.close();
+    if(typeof cb === 'function'){ try{ cb(); }catch(e){ console.error(e); } }
+  },
+
+  async expand(path, depth){
+    P.expanded[path] = !P.expanded[path];
+    if(P.expanded[path]) await loadKids(path);
+    await repaintTree();
+  },
+
+  pick(path){
+    const i = P.sel.findIndex(x => x.path === path);
+    if(i >= 0) P.sel.splice(i, 1);
+    else P.sel.push({path, recurse: true});
+    renderSel();
+    renderTree();
+  },
+
+  rm(i){ P.sel.splice(i, 1); renderSel(); renderTree(); },
+  toggleRec(i){ P.sel[i].recurse = !P.sel[i].recurse; renderSel(); },
+
+  ok(){
+    if(!P.sel.length){ alert('先选目录'); return; }
+    const dirs = P.sel.slice().map(x => x.path);
+    const cb = P.onDone;
+    P.onDone = null;
+    P.onCancel = null;
+    Picker.close();
+    if(typeof cb === 'function'){
+      try{
+        const r = cb(dirs);
+        if(r && r.catch) r.catch(e => {
+          console.error('确定后处理失败', e);
+          alert('扫描启动失败：' + (e && e.message || e));
+        });
+      }catch(e){
+        console.error('确定后处理失败', e);
+        alert('扫描启动失败：' + (e && e.message || e));
+      }
+    }else{
+      alert('没有绑定后续动作，请重新点「新建任务」');
+    }
+  },
+};
+
+// 递归填孙层
+// 整棵树重绘。从盘符往下递归，凡是 P.expanded 为真的层都铺出来 ——
+// 原来只铺到一级，二三级点了没反应。
+async function repaintTree(){
+  const box = document.getElementById('pkTree');
+  if(!box) return;
+  let drives;
+  try{ drives = await (await fetch('/api/tree')).json(); }
+  catch(e){ drives = []; }
+  box.innerHTML = drives.map(d => rowHTML(d, 0)).join('');
+  for(const d of drives){
+    if(P.expanded[d.path]) await fillTree(d.path, 1);
+  }
+}
+
+async function fillTree(path, depth){
+  // 递归铺开。原来只到第三层，再深的目录点不开。
+  const holder = document.getElementById('kids_' + b64(path));
+  if(!holder) return;
+  await loadKids(path);
+  const kids = P.kids[path] || [];
+  holder.innerHTML = kids.map(c => rowHTML(c, depth)).join('');
+  for(const c of kids){
+    if(P.expanded[c.path]) await fillTree(c.path, depth + 1);
+  }
+}
+
+document.addEventListener('keydown', e=>{
+  if(e.key === 'Escape') Picker.cancel();
+});
+})();
+
+
+
+C.pgT0 = null;
+C.pgElapsedTimer = null;
+
+C.pgStartClock = () => {
+  C.pgT0 = Date.now();
+  if(C.pgElapsedTimer) clearInterval(C.pgElapsedTimer);
+  C.pgElapsedTimer = setInterval(() => {
+    const el = document.getElementById('pgs2');
+    if(!el || !C.pgT0) return;
+    const cnt = el.querySelector('.pgn');
+    if(!cnt) return;
+    const sec = Math.floor((Date.now() - C.pgT0) / 1000);
+    const done = C.lastDone || 0, total = C.lastTotal || 0;
+    let txt = total ? (done + ' / ' + total) : '';
+    txt += '  已用 ' + C.fmtT(sec);
+    // 后端给的 eta 是按视频时长加权的，优先用；没有就拿时间戳差自己估
+    if(total > done){
+      if(C.lastEta > 0) txt += ' · 剩 ' + C.fmtT(C.lastEta);
+      else txt += ' · 计算中…';
+    }
+    cnt.textContent = txt;
+  }, 1000);
+};
+
+C.pgStopClock = () => {
+  if(C.pgElapsedTimer){ clearInterval(C.pgElapsedTimer); C.pgElapsedTimer = null; }
+};
+
+/* ═══════════ 进度面板：线程条 / 初筛时机 / 暂停 / 终止 ═══════════ */
+C.pgPaused = false;
+
+C.pgThBind = () => {
+  const el = document.getElementById('pgTh');
+  const v  = document.getElementById('pgThV');
+  if(!el) return;
+  const cores = navigator.hardwareConcurrency || 8;
+  el.max = Math.max(2, cores);
+  const saved = parseInt(localStorage.getItem('pgTh') || '0');
+  el.value = (saved > 0 && saved <= cores) ? saved : Math.max(2, Math.min(8, Math.floor(cores / 3)));
+  if(v) v.textContent = el.value;
+  el.oninput = () => { if(v) v.textContent = el.value; };
+  el.onchange = async () => {
+    localStorage.setItem('pgTh', el.value);
+    try{
+      const cfg = await (await fetch('/api/config')).json();
+      const ps = Object.assign({}, cfg.prescan || {}, {extract_workers: parseInt(el.value)});
+      await fetch('/api/config', {method:'POST', headers:{'Content-Type':'application/json'},
+                                  body: JSON.stringify({prescan: ps})});
+      toast('抽帧并发设为 ' + el.value + '，下一次抽帧生效');
+    }catch(e){ toast('保存失败'); }
+  };
+};
+
+C.pgSchedBind = async () => {
+  const RADIOS = document.querySelectorAll('input[name=pgsched]');
+  if(!RADIOS.length) return;
+  let cur = 'immediate';
+  try{
+    const cfg = await (await fetch('/api/config')).json();
+    cur = (cfg.prescan || {}).schedule || 'immediate';
+  }catch(e){}
+  if(!['immediate','offpeak','manual'].includes(cur)) cur = 'immediate';
+  RADIOS.forEach(r => {
+    r.checked = (r.value === cur);
+    const lb = r.closest('label');
+    if(lb) lb.classList.toggle('on', r.value === cur);
+  });
+  RADIOS.forEach(r => {
+    r.onchange = async () => {
+      if(!r.checked) return;
+      try{
+        const cfg = await (await fetch('/api/config')).json();
+        const ps = Object.assign({}, cfg.prescan || {}, {schedule: r.value});
+        await fetch('/api/config', {method:'POST', headers:{'Content-Type':'application/json'},
+                                    body: JSON.stringify({prescan: ps})});
+        toast('初筛时机：' + ({immediate:'抽帧完毕立即', offpeak:'仅低谷时段', manual:'暂停等继续'}[r.value]));
+      }catch(e){ toast('保存失败'); }
+    };
+  });
+};
+
+C.pgPauseToggle = async () => {
+  const btn = document.getElementById('pgPause');
+  try{
+    if(!C.pgPaused){
+      for(const k of ['extract','screen']){
+        await fetch('/api/stage/pause?name=' + k).then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r; });
+      }
+      C.pgPaused = true;
+      if(btn) btn.textContent = '▶ 继续整理';
+      C.pg('pgSub','已暂停，点「继续整理」接着跑');
+    } else {
+      for(const k of ['extract','screen']){
+        await fetch('/api/stage/resume?name=' + k).then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r; });
+      }
+      C.pgPaused = false;
+      if(btn) btn.textContent = '⏸ 暂停整理';
+      C.pg('pgSub','继续中…');
+    }
+  }catch(e){ toast('操作失败：' + (e && e.message || e)); }
+};
+
+C.pgAbort = async () => {
+  if(!confirm('终止整理？已经做好的部分会保留，可以之后再点重扫/重抽帧补上。')) return;
+  let okMsg = '';
+  try{
+    const r = await (await fetch('/api/stage/abort')).json();
+    okMsg = (r && r.ok) ? '已终止' : ('终止请求已发出（' + JSON.stringify(r).slice(0,60) + '）');
+  }catch(e){
+    okMsg = '终止请求失败：' + (e && e.message || e);
+  }
+  toast(okMsg);
+  C.close('pgMask');
+  await loadTasks();
+};
+
+/* 初筛单选框点击高亮 */
+document.addEventListener('click', e => {
+  const lb = e.target.closest('#pgSched label');
+  if(!lb) return;
+  document.querySelectorAll('#pgSched label').forEach(x => x.classList.remove('on'));
+  lb.classList.add('on');
+  const r = lb.querySelector('input');
+  if(r){ r.checked = true; r.dispatchEvent(new Event('change')); }
+});
+
+</script>
+</body></html>

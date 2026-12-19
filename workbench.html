@@ -1,0 +1,2706 @@
+<!DOCTYPE html><html lang="zh"><head><meta charset="utf-8">
+<title>梳理页面</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--listw:260px;--cols:8;--cell:0}
+body{height:100vh;display:flex;flex-direction:column;background:#111;color:#ddd;font:13px/1.35 "Microsoft YaHei",sans-serif;overflow:hidden}
+header{flex:0 0 auto;background:#1a1a1a;padding:5px 10px;border-bottom:1px solid #2c2c2c;display:flex;gap:5px;align-items:center}
+h1{font-size:13px;font-weight:600;margin-right:8px;color:#eee}
+button{background:#262626;color:#bbb;border:1px solid #333;padding:2px 9px;border-radius:3px;cursor:pointer;font-size:12px}
+button.on{background:#3b6ea5;color:#fff;border-color:#3b6ea5}
+button.save{background:#2e5d33;color:#cfe8d0;border-color:#2e5d33;margin-left:auto}
+.stat{color:#777;font-size:12px;display:flex;gap:10px;margin-left:8px}
+main{flex:1 1 auto;display:flex;min-height:0}
+#list{flex:0 0 var(--listw);overflow-y:auto;border-right:1px solid #2c2c2c}
+#drag{flex:0 0 5px;cursor:col-resize;background:#222}
+#drag:hover{background:#3b6ea5}
+.item{display:flex;gap:6px;padding:3px 6px;border-bottom:1px solid #1e1e1e;cursor:pointer;align-items:center}
+.item:hover{background:#1c1c1c}
+.item.sel{background:#22303f;border-left:3px solid #3b6ea5;padding-left:3px}
+.item img{width:52px;height:30px;object-fit:cover;background:#000;border-radius:2px;flex:0 0 auto}
+.item .txt{min-width:0;flex:1}
+.item .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px;color:#ddd}
+.item .pj{color:#666;font-size:10px}
+.badge{font-size:10px;padding:1px 5px;border-radius:2px;flex:0 0 auto}
+.bad{background:#c0392b;color:#fff}.warn{background:#d4a017;color:#111}.ok{background:#2e7d32;color:#fff}.pend{background:#4a9eff;color:#000;font-weight:600}
+.chg{color:#e67e22;font-size:10px}
+#view{flex:1 1 auto;display:flex;flex-direction:column;min-width:0;min-height:0}
+#stage{flex:1 1 auto;display:flex;min-height:0;min-width:0}
+#pctl{position:absolute;left:8px;top:8px;display:flex;gap:4px;z-index:5}
+#pctl button{background:rgba(0,0,0,.7);color:#ddd;border:1px solid #444;padding:2px 8px;border-radius:3px;cursor:pointer;font-size:12px}
+#pctl button:hover{background:#3b6ea5;color:#fff}
+#player{display:none;flex:0 0 62.5%;background:#000;flex-direction:column;min-width:0;position:relative;max-width:85%}
+#player.on{display:flex}
+#player video{flex:1 1 auto;width:100%;min-height:0;object-fit:contain;background:#000}
+#pclose{position:absolute;right:8px;top:8px;background:rgba(0,0,0,.7);color:#fff;border:1px solid #444;padding:2px 10px;border-radius:3px;cursor:pointer;font-size:12px;z-index:5}
+#pdrag{display:none;flex:0 0 5px;cursor:col-resize;background:#222}
+#pdrag.on{display:block}
+#pdrag:hover{background:#3b6ea5}
+#gridwrap{flex:1 1 auto;min-height:0;overflow-y:auto;background:#0a0a0a;position:relative;display:flex}
+#vmark{flex:0 0 4.2%;min-width:46px;max-width:104px;align-self:stretch;display:flex;align-items:center;justify-content:center;
+  writing-mode:vertical-rl;text-orientation:upright;letter-spacing:.28em;font-size:clamp(16px,1.9vw,34px);font-weight:700;color:#fff;user-select:none;cursor:pointer}
+#vmark.bad{background:#c0392b}#vmark.warn{background:#d4a017;color:#111}#vmark.ok{background:#2e7d32}#vmark.pend{background:#4a9eff;color:#000}
+#vmark.preview{outline:3px dashed #fff;outline-offset:-8px;animation:blink .7s infinite}
+@keyframes blink{50%{opacity:.55}}
+#frames{flex:1 1 auto;display:grid;grid-template-columns:repeat(var(--cols),1fr);gap:3px;padding:4px;align-content:start}
+#frames figure{position:relative;background:#000;cursor:crosshair}
+#frames figure.fbad, #zoomgrid figure.fbad{box-shadow:inset 0 0 0 4px #c0392b}
+#frames figure.fbad::before, #zoomgrid figure.fbad::before{content:'';position:absolute;left:0;right:0;top:0;height:var(--barh,10%);background:#c0392b;z-index:1}
+#frames figure.fwarn, #zoomgrid figure.fwarn{box-shadow:inset 0 0 0 4px #d4a017}
+#frames figure.fwarn::before, #zoomgrid figure.fwarn::before{content:'';position:absolute;left:0;right:0;top:0;height:var(--barh,10%);background:#d4a017;z-index:1}
+#frames img{width:100%;display:block;user-select:none;pointer-events:none}
+#frames span, #zoomgrid span{position:absolute;left:0;top:0;background:#000;color:#fff;font-size:11px;padding:0 4px;line-height:16px;pointer-events:none;z-index:5}
+#frames .mk, #zoomgrid .mk{position:absolute;right:0;top:0;font-size:12px;padding:2px 7px;line-height:17px;display:none;font-weight:700;pointer-events:none;z-index:6;letter-spacing:1px}
+#frames figure.fbad .mk, #zoomgrid figure.fbad .mk{display:block;background:#c0392b;color:#fff}
+#frames figure.fwarn .mk, #zoomgrid figure.fwarn .mk{display:block;background:#d4a017;color:#111}
+#panel{flex:0 0 auto;background:#1a1a1a;border-top:1px solid #2c2c2c;padding:4px 10px}
+kbd{background:#2a2a2a;border:1px solid #3a3a3a;border-bottom-width:2px;border-radius:3px;
+  padding:0 5px;margin:0 1px;font-size:11px;color:#dcdcdc;font-family:inherit;white-space:nowrap}
+/* 终审双条 */
+.fin-wrap{padding:2px 0;width:100%;align-self:stretch}
+.fin-head{color:#ddd;font-size:13px;margin-bottom:6px;display:flex;align-items:center;gap:8px}
+.fin-head .fin-tip{color:#7a6a4a;font-size:11px;margin-left:auto}
+.fin-bars{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.fin-bars .fb{flex:1 1 200px;min-width:170px;border-radius:5px;padding:7px 11px;
+  font-size:12px;display:flex;align-items:center;gap:10px;cursor:pointer;border:1px solid transparent}
+.fin-bars .fb b{font-size:11px;opacity:.75;font-weight:600}
+.fin-bars .fb span{font-size:14px;font-weight:600}
+.fin-bars .fb.bad{background:#3a1a1a;border-color:#7a2a2a;color:#ff9a9a}
+.fin-bars .fb.warn{background:#3a2f10;border-color:#7a6420;color:#ffd47a}
+.fin-bars .fb.ok{background:#14301c;border-color:#2a6b3a;color:#8fe0a4}
+.fin-bars .fb.pend{background:#1a2440;border-color:#2f4a8a;color:#9cc8ff}
+.fin-bars .fb.fb-fin{cursor:default;outline:2px solid #4a4a4a}
+.fin-bars .fb.fb-hidden{background:#141414;border-color:#2a2a2a;color:#666;
+  font-size:11px;cursor:default;justify-content:center}
+.fin-ok{margin-bottom:8px;display:flex;align-items:center}
+.fin-ok button{background:#1e3a2a;border:1px solid #2a6b3a;color:#8fe0a4;
+  padding:4px 12px;border-radius:4px;cursor:pointer;font-size:12px}
+.fin-basis{display:flex;flex-direction:column;gap:4px}
+.fin-basis .bs{background:#141414;border:1px solid #262626;border-radius:5px;padding:6px 10px;
+  font-size:12px;color:#bbb;line-height:1.7;display:flex;gap:10px}
+.fin-basis .bs .bl{color:#777;flex-shrink:0;min-width:66px;font-size:11px;padding-top:1px}
+.fin-basis .bs.fin{border-color:#3a3a3a}
+#sbar{display:none;align-items:center;gap:8px;padding:5px 10px;background:#151515;
+  border-bottom:1px solid #2c2c2c;font-size:12px;flex-wrap:wrap}
+#sbar .sl{color:#666}
+#sbar .sp{width:1px;height:16px;background:#2c2c2c;margin:0 4px}
+#sbar .sg{display:flex;gap:2px;background:#0d0d0d;border:1px solid #2a2a2a;border-radius:5px;padding:2px}
+#sbar .sg button{background:transparent;border:0;color:#888;padding:3px 12px;border-radius:3px;
+  cursor:pointer;font-size:12px}
+#sbar .sg button.on{background:#2f6fd0;color:#fff}
+#sbar .wn{color:#9cc8ff;min-width:52px}
+#sbar .wb{background:#1e1e1e;border:1px solid #333;color:#bbb;padding:3px 10px;border-radius:4px;
+  cursor:pointer;font-size:12px}
+#sbar .wb:hover{border-color:#2f6fd0;color:#fff}
+#sbar .stip{color:#7a6a4a;font-size:11px;margin-left:auto}
+
+/* 身份弹窗 */
+#whoMask{position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;z-index:9999;
+  align-items:center;justify-content:center}
+#whoMask.on{display:flex}
+#whoBox{background:#181818;border:1px solid #2a2a2a;border-radius:10px;padding:22px;width:420px;
+  max-height:86vh;overflow:auto}
+#whoBox h3{color:#eee;font-size:16px;margin-bottom:4px}
+#whoBox .sub{color:#777;font-size:11px;margin-bottom:16px;line-height:1.7}
+#whoBox .mem{display:flex;align-items:center;gap:8px;padding:9px 11px;border:1px solid #262626;
+  border-radius:6px;margin-bottom:6px;cursor:pointer}
+#whoBox .mem:hover{border-color:#2f6fd0;background:#1b2a42}
+#whoBox .mem .nm{color:#ddd;font-size:13px}
+#whoBox .mem .hh{color:#666;font-size:11px;margin-left:auto}
+#whoBox input{width:100%;background:#141414;border:1px solid #2e2e2e;color:#e8e8e8;padding:8px 10px;
+  border-radius:5px;font-size:13px;margin-bottom:8px}
+#whoBox .rw{margin-bottom:12px}
+#whoBox .lb{color:#999;font-size:11px;margin-bottom:5px}
+#whoBox .ft{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+#whoBox button{background:#1e1e1e;border:1px solid #333;color:#bbb;padding:7px 16px;
+  border-radius:5px;cursor:pointer;font-size:12px}
+#whoBox button.pri{background:#2f6fd0;border-color:#2f6fd0;color:#fff}
+#whoBox .msg{color:#d4713a;font-size:12px;margin-top:8px;min-height:16px}
+#title{font-size:12px;color:#eee;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#title .pj{color:#777;font-size:11px}
+#title a{color:#5b9bd5;text-decoration:none;font-size:11px}
+.chk{display:flex;gap:12px;font-size:11px;color:#999;flex-wrap:wrap}
+.chk label{display:flex;gap:3px;align-items:center;cursor:pointer}
+#basis{flex:1;min-width:120px;background:#141414;border:1px solid #333;color:#ccc;font-size:11px;padding:3px 6px;border-radius:3px;font-family:inherit;resize:none;overflow:hidden;line-height:1.45;max-height:130px;min-height:20px}
+.hint{color:#555;font-size:10px;margin-left:auto;white-space:nowrap}
+#cols{width:80px}
+#toast{position:fixed;left:50%;top:34%;transform:translate(-50%,-50%);background:#f5c518;color:#111;padding:12px 26px;border-radius:6px;font-size:17px;font-weight:700;box-shadow:0 8px 28px rgba(0,0,0,.55);opacity:0;transition:.2s;z-index:9999;pointer-events:none;max-width:74vw;text-align:center;line-height:1.5}
+#toast.on{opacity:1}
+#zoomlayer{position:fixed;inset:0;background:#000;z-index:50;display:none;overflow:auto}
+#zoomlayer.on{display:block}
+#zoomlayer img{display:block;max-width:none}
+#zoomgrid{display:none;grid-template-columns:repeat(12,1fr);gap:3px;padding:30px 4px 4px}
+#zoombar{position:fixed;left:0;top:0;right:0;background:rgba(0,0,0,.75);color:#aaa;font-size:11px;padding:4px 10px;z-index:51;display:flex;gap:14px}
+#zoombar b{color:#fff}
+
+#btnListMode{background:#1c1c1c;border:1px solid #333;color:#bbb;padding:3px 9px;
+  border-radius:4px;font-size:11px;cursor:pointer;margin-left:6px}
+#btnListMode:hover{border-color:#4a8ad4;color:#ddd}
+.tgrp{border-bottom:1px solid #1c1c1c}
+.thd{display:flex;align-items:center;gap:6px;padding:6px 8px;cursor:pointer;
+  font-size:11px;color:#9aa;background:#121212}
+.thd:hover{background:#181818}
+.thd .tc{width:10px;color:#666}
+.thd .tn{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.thd .tn2{color:#666;font-size:10px}
+.tgrp.has-sel>.thd{color:#9cc8ff}
+
+#listbar{padding:4px 8px 0 8px}
+
+#authMask{position:fixed;inset:0;background:#0b0b0b;display:none;z-index:10000;
+  align-items:center;justify-content:center}
+#authMask.on{display:flex}
+#authBox{background:#181818;border:1px solid #2a2a2a;border-radius:10px;padding:26px 24px;width:400px;
+  max-height:88vh;overflow:auto}
+#authBox h3{color:#eee;font-size:17px;margin-bottom:8px}
+#authBox .lede{color:#888;font-size:12px;line-height:1.9;margin-bottom:18px}
+#authBox .lede b{color:#d4a017}
+#authBox .lb{color:#999;font-size:12px;margin-bottom:6px}
+#authBox input{width:100%;background:#141414;border:1px solid #2e2e2e;color:#e8e8e8;
+  padding:10px 12px;border-radius:6px;font-size:13px;margin-bottom:10px}
+#authBox .msg{color:#d4713a;font-size:12px;min-height:18px;margin-bottom:8px}
+#authBox .ft{display:flex;gap:8px;margin-top:8px}
+#authBox .ft button{flex:1}
+#authBox .switch{color:#7aa8d4;font-size:12px;text-align:center;margin-top:14px;cursor:pointer;
+  text-decoration:underline}
+#authBox .mem{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid #262626;
+  border-radius:6px;margin-bottom:6px;cursor:pointer}
+#authBox .mem:hover{border-color:#2f6fd0;background:#1b2a42}
+#authBox .mem .nm{color:#ddd;font-size:13px}
+#authBox .mem .hh{color:#666;font-size:11px;margin-left:auto}
+
+.item .cv{position:relative}
+
+#authBox .pwwrap{position:relative}
+#authBox .pwwrap input{padding-right:38px}
+#authBox .pweye{position:absolute;right:10px;top:50%;transform:translateY(-50%);
+  cursor:pointer;font-size:14px;opacity:.5;user-select:none}
+#authBox .pweye:hover{opacity:1}
+#authBox .pwtip{font-size:11px;color:#d4a017;min-height:16px;margin:-4px 0 8px}
+
+#authBox .pwedit,#whoBox .pwedit{width:100%;background:#141414;border:1px solid #2e2e2e;
+  color:#e8e8e8;padding:10px 12px;border-radius:6px;font-size:13px;margin-bottom:10px;
+  min-height:19px;outline:none;white-space:pre;overflow-x:auto}
+#authBox .pwedit:focus,#whoBox .pwedit:focus{border-color:#2f6fd0}
+#authBox .pwedit:empty:before,#whoBox .pwedit:empty:before{content:attr(data-ph);color:#555}
+#authBox .pwwrap .pwedit{padding-right:38px;margin-bottom:0}
+
+.item .ownr{font-size:10px;color:#7aa8d4;background:#16283a;border:1px solid #24405c;
+  border-radius:3px;padding:1px 4px;margin-right:4px;white-space:nowrap}
+
+.kgd{margin-top:16px;background:#141414;border:1px solid #262626;border-radius:8px;
+  padding:12px 14px;font-size:12px;line-height:1.9}
+.kgd-t{color:#9cc8ff;font-size:12px;font-weight:600;margin-bottom:8px}
+.kgd-row{color:#bbb;margin-bottom:6px}
+.kgd-row b{color:#888;font-weight:600;margin-right:8px;display:inline-block;min-width:32px}
+.kgd kbd{background:#242424;border:1px solid #3a3a3a;border-bottom-width:2px;border-radius:4px;
+  padding:1px 6px;font-size:11px;color:#ddd;margin-right:3px;font-family:ui-monospace,monospace}
+.kgd-note{color:#6a6a6a;font-size:11px;line-height:1.8;margin-top:8px;
+  padding-top:8px;border-top:1px solid #222}
+#sevDetail{flex:1;min-width:220px;background:#141414;border:1px solid #3a2e2e;color:#d8c8c8;font-size:11px;padding:3px 6px;border-radius:3px;font-family:inherit;resize:none;overflow:hidden;line-height:1.45;max-height:130px;min-height:20px}
+</style></head><body oncontextmenu="return false">
+<header>
+  <button id="btnBack" style="margin-right:8px" title="返回工作台">← 返回工作台</button>
+  <span id="loadStats" onclick="coverTick()" title="点一下补一批缩略图（滚动时也按位置优先补）" style="color:#8ab;font-size:11px;margin-right:10px;cursor:pointer;white-space:nowrap"></span>
+  <h1 id="appTitle">v@@VER@@</h1>
+  <span id="filters"><button class="on" data-f="all">全部</button></span>
+  <button data-f="*">已打标</button>
+  <button class="save" id="save">打开 Excel</button>
+  <div class="stat"><span id="s1"></span><span id="s2"></span><span id="s3"></span></div>
+</header>
+
+<!-- 环节 × 身份 -->
+<div id="sbar">
+  <span class="sl">环节</span>
+  <span class="sg" id="sgStage">
+    <button data-s="screen" class="on">初筛</button>
+    <button data-s="review">审核</button>
+    <button data-s="final">最终确认</button>
+  </span>
+  <span class="sp"></span>
+  <span class="sl" id="whoLabel">身份</span>
+  <span id="whoName" class="wn">未选</span>
+  <button id="btnWho" class="wb">切换</button>
+  <button id="btnLogout" class="wb">下号</button>
+  <span id="sbarTip" class="stip"></span>
+</div>
+<main>
+  <div id="list"><div style="color:#666;font-size:12px;padding:16px">载入中…</div></div>
+  <div id="drag"></div>
+  <div id="view">
+    <div id="stage">
+      <div id="player">
+        <button id="pclose">关闭</button>
+        <div id="pctl"><button data-d="-5">«5s</button><button data-d="5">5s»</button><button data-d="-1">«1s</button><button data-d="1">1s»</button></div>
+        <video id="vid" controls></video>
+      </div>
+      <div id="pdrag"></div>
+      <div id="vmark" title="点击切换分类"></div><div id="gridwrap"><div id="frames"></div></div>
+    </div>
+    <div id="panel"><div id="title"></div></div>
+  </div>
+</main>
+<div id="authMask"><div id="authBox"></div></div>
+<div id="whoMask"><div id="whoBox"></div></div>
+<div id="toast"></div>
+<div id="zoomlayer"><div id="zoombar"></div><img id="zoombig" src=""><div id="zoomgrid"></div></div>
+<script>
+let DATA = [];   // 运行时从 /api/workitems 载入当前任务
+// 补充类标签列表跟着配置走
+let SEVS = ['补充1','补充2','补充3','补充4','补充5'];
+// 档位轮转顺序也按配置来（点击 vmark 循环换档）
+let CYCLE = {};
+function rebuildCycle(){
+  CYCLE = {};
+  const ks = TAX.map(c=>c.key);
+  ks.forEach((k,i)=> CYCLE[k] = ks[(i+1) % ks.length]);
+}
+let pending = {}, cur = 0, filter = 'all', view = [], frameCache = {};
+let SEL = new Set();    // 多选：选中的条目 i
+let selAnchor = 0;      // Shift 连选的锚点（view 下标）
+let CLIP = [];          // 剪切板里的 rel
+
+// ── 分层载入 ──
+// 进入时：前 20 条（缩略图 + 网格图）→ 后 20 条只要缩略图 → 其余条目先只要名字（不生成图）
+// → 其余缩略图按滚动位置优先、每次 20 条后台补；抽帧中只预加载选中位置上下 5 条的网格图。
+const PAGE_SIZE = 20;
+let TOTAL_COUNT = 0;          // 服务器上当前可载入的条目总数
+let EXTRACT_REMAIN = 0;       // 抽帧中剩余条数（没跑时 0）
+let _tierBusy = false;
+let _artBusy = false;
+let _gridBusy = false;
+let _lastGridAt = 0;
+let _readySeq = -1;
+let _wasExtracting = false;
+let _extracting = false;
+let _initGridPending = true;   // 开头 20 条的网格图等它们的缩略图齐了再补
+
+function updateLoadStats(){
+  const el = document.getElementById('loadStats');
+  if(!el) return;
+  const loaded = DATA.length;
+  const waiting = Math.max(0, TOTAL_COUNT - loaded);
+  el.textContent = '已载入 ' + loaded + ' · 待载入 ' + waiting + ' · 抽帧中 ' + EXTRACT_REMAIN;
+}
+
+async function fetchWork(off, lim, cover, grid){
+  const r = await fetch('/api/workitems?offset=' + off + '&limit=' + lim +
+    '&cover=' + (cover ? 1 : 0) + '&grid=' + (grid ? 1 : 0));
+  return await r.json();
+}
+
+function _mergeRows(rows){
+  // 按 rel 合并：已有的行保留 img / grid，只更新其它字段；新行插入并按 i 排序
+  if(!Array.isArray(rows) || !rows.length) return 0;
+  const byRel = {};
+  for(const d of DATA) byRel[d.rel] = d;
+  let added = 0;
+  for(const r of rows){
+    const old = byRel[r.rel];
+    if(old){
+      const img = old.img, grd = old.grid;
+      Object.assign(old, r);
+      if(!r.img) old.img = img;
+      if(!r.grid) old.grid = grd;
+    } else {
+      DATA.push(r);
+      byRel[r.rel] = r;
+      added++;
+    }
+  }
+  if(added) DATA.sort((a, b) => (a.i || 0) - (b.i || 0));
+  return added;
+}
+
+function _rerenderKeep(){
+  const curRel = (view[cur] || {}).rel || '';
+  renderList();
+  if(curRel){
+    const k = view.findIndex(x => x.rel === curRel);
+    if(k >= 0) cur = k;
+  }
+  if(view.length === 0) cur = 0;
+  else if(cur >= view.length) cur = view.length - 1;
+  updateLoadStats();
+}
+
+// 页面打开后按层载入：先把剩余条目的名字全部拉回来（不生成图）→ 后台按滚动优先补缩略图 → 前 20 张缩略图齐了再补前 20 网格图
+async function loadTiers(){
+  if(_tierBusy) return;
+  _tierBusy = true;
+  try{
+    for(let guard = 0; guard < 100; guard++){
+      let off = DATA.length;
+      if(off >= TOTAL_COUNT) break;
+      const j = await fetchWork(off, 1000, false, false);
+      TOTAL_COUNT = (j.total != null) ? j.total : TOTAL_COUNT;
+      const rows = j.rows || [];
+      if(!rows.length) break;
+      _mergeRows(rows);
+      await new Promise(r => setTimeout(r, 0));
+    }
+    _rerenderKeep();
+  }catch(e){ console.error('loadTiers', e); }
+  finally { _tierBusy = false; }
+  coverTick();
+}
+
+// 当前列表滚动位置对应的约 n 条 rel（按 view 下标估算）
+function _scrollRels(n){
+  const L = document.getElementById('list');
+  const nv = view.length;
+  if(!nv) return [];
+  const frac = (L.scrollHeight > L.clientHeight) ? (L.scrollTop / (L.scrollHeight - L.clientHeight)) : 0;
+  const mid = Math.round(frac * (nv - 1));
+  const half = Math.max(5, Math.floor(n / 2));
+  const out = [];
+  for(let k = mid - half; k <= mid + half; k++){
+    if(k >= 0 && k < nv) out.push(view[k].rel);
+  }
+  return out;
+}
+
+function _paintCover(d){
+  const els = document.querySelectorAll('#list .item[data-i="' + d.i + '"] .cv');
+  els.forEach(cv => {
+    let im = cv.querySelector('img');
+    if(!im){
+      im = document.createElement('img');
+      im.loading = 'lazy';
+      im.onerror = () => { im.style.opacity = .15; };
+      cv.insertBefore(im, cv.firstChild);
+    }
+    im.src = d.img;
+  });
+}
+
+// 缩略图补全：先补滚动位置窗口（约 20 条）里缺的，再从当前选中位置往后按顺序补
+async function coverTick(){
+  if(_artBusy) return;
+  _artBusy = true;
+  try{
+    const need = [];
+    const seen = new Set();
+    for(const r of _scrollRels(20)){
+      const d = DATA.find(x => x.rel === r);
+      if(d && !d.img && !seen.has(r)){ seen.add(r); need.push(r); }
+    }
+    const start = Math.max(0, Math.min(cur, view.length - 1));
+    for(let k = start; k < view.length && need.length < PAGE_SIZE; k++){
+      const d = view[k];
+      if(d && !d.img && !seen.has(d.rel)){ seen.add(d.rel); need.push(d.rel); }
+    }
+    for(let k = 0; k < start && need.length < PAGE_SIZE; k++){
+      const d = view[k];
+      if(d && !d.img && !seen.has(d.rel)){ seen.add(d.rel); need.push(d.rel); }
+    }
+    if(!need.length) return;
+    const j = await (await fetch('/api/workart?cover=1&grid=0&rels=' +
+      encodeURIComponent(JSON.stringify(need.slice(0, 20))))).json();
+    const art = j.art || {};
+    let ch = 0;
+    for(const r in art){
+      const d = DATA.find(x => x.rel === r);
+      if(d && art[r] && art[r].img){ d.img = art[r].img; ch++; _paintCover(d); }
+    }
+    if(ch) updateLoadStats();
+    maybeInitGrids();
+  }catch(e){}
+  finally { _artBusy = false; }
+}
+
+// 开头 20 条：缩略图都补齐之后，再补它们的网格图
+async function maybeInitGrids(){
+  if(!_initGridPending) return;
+  if(_gridBusy) return;
+  const first = DATA.slice(0, PAGE_SIZE);
+  if(!first.length) return;
+  if(first.some(d => !d.img)) return;       // 先缩略图，再网格图
+  const need = first.filter(d => !d.grid).map(d => d.rel);
+  if(!need.length){ _initGridPending = false; return; }
+  _gridBusy = true;
+  try{
+    const j = await (await fetch('/api/workart?cover=0&grid=1&rels=' +
+      encodeURIComponent(JSON.stringify(need.slice(0, 20))))).json();
+    const art = j.art || {};
+    for(const r in art){
+      const d = DATA.find(x => x.rel === r);
+      if(d && art[r] && art[r].grid) d.grid = art[r].grid;
+    }
+    _initGridPending = false;
+  }catch(e){}
+  finally{ _gridBusy = false; }
+}
+
+// 抽帧中：只预加载当前选中位置上下各 5 条的网格图
+async function gridTick(){
+  if(_gridBusy) return;
+  if(Date.now() - _lastGridAt < 2500) return;
+  _gridBusy = true;
+  _lastGridAt = Date.now();
+  try{
+    const need = [];
+    const a = Math.max(0, cur - 5), b = Math.min(view.length - 1, cur + 5);
+    for(let k = a; k <= b; k++){
+      const d = view[k];
+      if(d && !d.grid) need.push(d.rel);
+    }
+    if(!need.length) return;
+    const j = await (await fetch('/api/workart?cover=0&grid=1&rels=' +
+      encodeURIComponent(JSON.stringify(need.slice(0, 20))))).json();
+    const art = j.art || {};
+    for(const r in art){
+      const d = DATA.find(x => x.rel === r);
+      if(d && art[r] && art[r].grid){
+        d.grid = art[r].grid;
+        const im = new Image(); im.src = art[r].grid;
+      }
+    }
+  }catch(e){}
+  finally { _gridBusy = false; }
+}
+
+// 名字级整表重拉（抽帧结束/重扫后）：保留已有 img / grid
+async function reloadAllMeta(){
+  try{
+    const j = await fetchWork(0, 200000, false, false);
+    const rows = j.rows || [];
+    TOTAL_COUNT = (j.total != null) ? j.total : rows.length;
+    const oldByRel = {};
+    for(const d of DATA) oldByRel[d.rel] = d;
+    DATA = rows.map(r => {
+      const o = oldByRel[r.rel];
+      if(o){
+        const img = r.img || o.img, grd = r.grid || o.grid;
+        Object.assign(o, r);
+        o.img = img; o.grid = grd;
+        return o;
+      }
+      return r;
+    });
+    _rerenderKeep();
+  }catch(e){}
+}
+
+
+async function loadVersion(){
+  try{
+    const r = await (await fetch('/api/version')).json();
+    const el = document.getElementById('appTitle');
+    if(el) el.textContent = 'v' + r.version + (r.build ? ' (' + r.build + ')' : '');
+  }catch(e){}
+}
+loadVersion();
+
+
+async function loadSaved(){
+  try{
+    const r = await fetch('/api/state');
+    const st = await r.json();
+    // state 的键现在是 rel（13\xxx.mp4），老数据是 id（1、2…）。
+    // 建一张 rel 和 id 的双向表，两种键都认。
+    const byRel = {};
+    (DATA || []).forEach(d => { byRel[d.rel] = d.i; });
+    Object.keys(st).forEach(k=>{
+      const v = st[k];
+      if(!v) return;
+      const o = {};
+      // 分类名从配置里取，不写死 —— 用户自己加的档位也要能读回来。
+      if(v.cat && TAX.some(x => x.key === v.cat)) o.cat = v.cat;
+      if(v.sev) o.sev = v.sev.split(/[、,]/).filter(Boolean);
+      if(v.basis !== undefined) o.basis = v.basis;
+      if(v.frames && Object.keys(v.frames).length) o.frames = v.frames;
+      if(!Object.keys(o).length) return;
+      let idx = NaN;
+      if(/^\d+$/.test(k)) idx = parseInt(k, 10);      // 老键：id
+      else if(byRel[k] !== undefined) idx = byRel[k];   // 新键：rel
+      if(!isNaN(idx)) pending[idx] = o;
+    });
+  }catch(e){ console.error('loadSaved', e); }
+}
+function get(i){ const d=DATA.find(x=>x.i===i); const p=pending[i]||{}; return {cat:p.cat??d.cat, tags:(d.tags||[]), summary:(d.summary||''), sev:p.sev??(d.sev?d.sev.split(/[、,]/).filter(Boolean):[]), basis:p.basis??d.basis, sev_detail:p.sev_detail??d.sev_detail??'', frames:p.frames??d.frames??{}}; }
+// 颜色按档位在配置里的位置分，不认名字。
+// 用户在「分类与键位」里把档位改名或换顺序，颜色跟着走。
+function css(c){
+  const i = TAX.findIndex(x => x.key === c);
+  return ['bad','warn','ok','pend'][i] || '';
+}
+// 配置里给了具体色值就用那个，没给才退回 class 的颜色
+function catColor(c){
+  const x = TAX.find(v => v.key === c);
+  return (x && x.color) || '';
+}
+function changed(i){
+  const c = get(i);
+  return (c.tags || []).length > 0 || Object.keys(c.frames || {}).length > 0;
+}
+/* ═══════════ 环节 × 身份 ═══════════
+   一条素材走三步：初筛 → 审核 → 最终确认。
+   每步有各自的人，B 不能审自己初筛的。
+   密码只防误操作，不是安全边界。 */
+let CUR_STAGE = localStorage.getItem('wb_stage') || 'screen';
+let CUR_WHO   = '';          // 内存，刷新要重输
+let STAFF     = [];
+
+function stageName(s){
+  return s==='screen'?'初筛':s==='review'?'审核':s==='final'?'最终确认':'';
+}
+
+// 源设备缺失时顶上挂一条红条 —— 缺了就没法看原片，得让人立刻知道
+async function checkVols(){
+  try{
+    const r = await (await fetch('/api/volumes')).json();
+    const miss = r.absent || [];
+    const m = r.remap || {};
+    let bar = document.getElementById('volBar');
+    if(!bar){
+      bar = document.createElement('div');
+      bar.id = 'volBar';
+      bar.style.cssText = 'padding:6px 12px;font-size:12px;display:none';
+      const hd = document.querySelector('header');
+      if(hd && hd.parentNode) hd.parentNode.insertBefore(bar, hd.nextSibling);
+    }
+    if(miss.length || m.missing){
+      bar.style.display = 'block';
+      bar.style.background = '#3a1a1a';
+      bar.style.color = '#ff9a9a';
+      bar.style.borderBottom = '1px solid #7a2a2a';
+      bar.innerHTML = `⚠ 源设备未接入（缺 ${miss.length || 1} 个），原片和截图打不开　
+        <span onclick="location.reload()" style="color:#9cc8ff;cursor:pointer;text-decoration:underline">
+        插好后点这里重新检测</span>`;
+    }else{
+      bar.style.display = 'none';
+    }
+  }catch(e){}
+}
+
+async function loadStaff(){
+  try{
+    const r = await (await fetch('/api/staff/list')).json();
+    STAFF = r.members || [];
+  }catch(e){ STAFF = []; }
+  return STAFF;
+}
+
+// 模型初筛过的任务没有三环节：模型起草，人改完就是定稿。
+// 硬摆三个按钮只会让人以为还有初筛、审核两道要走的流程。
+/* ── 档位热键：从 config.taxonomy 读，不写死 ──
+   用户改了键位，这里跟着变；提示文字也由同一份数据生成。 */
+let TAX = [];          // [{key, hotkey, color}]
+let HOTKEYS = {};      // 'ArrowLeft' -> '淫秽'
+
+let KEYS = {};   // {prev,next,zoom} 全部来自配置
+
+function loadTax(){
+  TAX = (window.__cfgtax && window.__cfgtax.categories) || [];
+  KEYS = (window.__cfgtax && window.__cfgtax.keys) || {};
+  if(!KEYS.prev && !KEYS.next && !KEYS.zoom){
+    KEYS = {prev:'ArrowUp', next:'ArrowDown', zoom:'ControlRight'};
+  }
+  if(!TAX.length){
+    // 兜底：拿不到配置时按出厂键位，至少能用
+    TAX = [{key:'分类1', hotkey:'ArrowLeft'}, {key:'分类2', hotkey:'ArrowRight'},
+           {key:'分类3', hotkey:'Numpad0'}, {key:'分类4', hotkey:'Numpad1'}];
+  }
+  const sev = (window.__cfgtax && window.__cfgtax.severities) || null;
+  if(sev && sev.length) SEVS = sev;
+  HOTKEYS = {};
+  TAX.forEach(c => { if(c.hotkey) HOTKEYS[c.hotkey] = c.key; });
+  rebuildCycle();
+  paintKeyHint();
+  paintFilters();
+}
+
+function hotkeyOf(e){
+  // Numpad 系列用 code（key 在不同布局下可能变），其余用 key
+  for(const hk in HOTKEYS){
+    if(hk.indexOf('Numpad') === 0){
+      if(e.code === hk) return HOTKEYS[hk];
+    }else{
+      if(e.key === hk) return HOTKEYS[hk];
+    }
+  }
+  return '';
+}
+
+// 顶部筛选按钮按配置的档位生成
+// 一个键位串（ArrowUp / Numpad3 / ControlRight / KeyA）比一次事件
+// 拖选框选哪个档位：看按住了哪个修饰键，去配置里找 drag 相同的那一项
+function dragCatOf(e){
+  const mod = e.ctrlKey  ? 'Ctrl'
+            : e.shiftKey ? 'Shift'
+            : e.altKey   ? 'Alt'
+            : e.metaKey  ? 'Meta' : '';
+  const hit = TAX.find(c => (c.drag || '') === mod);
+  return hit ? hit.key : '';
+}
+
+// 跳到控制台的分类与键位页。梳理页和控制台是两个页面，用 URL 参数带过去。
+function openKeySettings(){
+  window.open('/?settings=taxonomy', '_blank');
+}
+
+function hitKey(e, want){
+  if(!want) return false;
+  if(want.indexOf('Numpad') === 0) return e.code === want;
+  if(want.indexOf('Control') === 0) return e.key === 'Control' && e.code === want;
+  if(/^Key[A-Z]$/.test(want))       return e.code === want;
+  if(/^Digit[0-9]$/.test(want))     return e.code === want;
+  return e.key === want;
+}
+
+function paintFilters(){
+  const box = document.getElementById('filters');
+  if(!box) return;
+  const cur = window.__filter || 'all';
+  box.innerHTML = '<button data-f="all"' + (cur==='all'?' class="on"':'') + '>全部</button>'
+    + TAX.map(c => `<button data-f="${c.key}"${cur===c.key?' class="on"':''}>${c.key}</button>`).join('');
+  bindFilters();
+}
+
+function bindFilters(){
+  document.querySelectorAll('header button[data-f]').forEach(b=>{
+    b.onclick = ()=>{
+      document.querySelectorAll('header button[data-f]').forEach(x=>x.classList.remove('on'));
+      b.classList.add('on');
+      window.__filter = b.dataset.f;
+      filter = b.dataset.f;
+      cur = 0;
+      SEL.clear();
+      renderList();
+      if(view[0]) SEL.add(view[0].i);
+      selectItem(true);
+      show();
+    };
+  });
+}
+
+function keyLabel(hk){
+  const M = {ArrowLeft:'←', ArrowRight:'→', ArrowUp:'↑', ArrowDown:'↓',
+             Numpad0:'小0', Numpad1:'小1', Numpad2:'小2', Numpad3:'小3',
+             Numpad4:'小4', Numpad5:'小5', Numpad6:'小6', Numpad7:'小7',
+             Numpad8:'小8', Numpad9:'小9', Space:'空格', Enter:'Enter',
+             ControlRight:'右Ctrl', ControlLeft:'左Ctrl', Escape:'Esc'};
+  return M[hk] || hk || '未设';
+}
+
+// 键位说明。登录页的按钮下面要有一份，主界面的「设置键位」旁边也用它。
+// 内容全部从 TAX / KEYS 读，用户改了键位这边跟着变。
+function keyGuideHTML(){
+  const cat = TAX.map(c => c.hotkey
+      ? `<kbd>${keyLabel(c.hotkey)}</kbd><span style="color:#bbb">${esc2(c.key)}</span>`
+      : `<span style="color:#c98a3a">${esc2(c.key)}（未设键）</span>`).join('');
+  const drag = TAX.filter(c => c.drag !== undefined)
+      .map(c => `${c.drag ? c.drag + '+左键' : '左键'}拖 = ${c.key}`).join('　');
+  const nav = [
+    `<kbd>${keyLabel(KEYS.prev||'ArrowUp')}</kbd>上一条`,
+    `<kbd>${keyLabel(KEYS.next||'ArrowDown')}</kbd>下一条`,
+    `<kbd>${keyLabel(KEYS.zoom||'ControlRight')}</kbd>放大`,
+  ].join('');
+  return `
+    <div class="kgd">
+      <div class="kgd-t">怎么操作</div>
+      <div class="kgd-row"><b>标签</b>${cat}</div>
+      <div class="kgd-row"><b>翻条</b>${nav}</div>
+      ${drag ? `<div class="kgd-row"><b>拖选</b><span style="color:#999">${esc2(drag)}</span></div>` : ''}
+      <div class="kgd-note">
+        标签键按一下打上、再按一下去掉；选中的多条一起切换。<br>
+        列表里点一条选中，Shift+左键点另一条选这一串，Ctrl+左键点多选。<br>
+        中键点帧 = 放原片；中键点播放器 = 关播。
+      </div>
+    </div>`;
+}
+
+function paintKeyHint(){
+  const el = document.getElementById('keyHint');
+  if(!el) return;
+  // 没配热键的档位只显示名字，不硬塞一个假键
+  const cats = TAX.map(c => c.hotkey
+      ? `<kbd>${keyLabel(c.hotkey)}</kbd>${c.key}`
+      : `<span style="color:#c98a3a">${c.key}（未设键）</span>`).join('  ');
+  el.innerHTML = cats;
+  const dh = document.getElementById('dragHint');
+  if(dh){
+    // 按配置列出所有拖选组合
+    const combos = TAX.filter(c => c.drag !== undefined)
+      .map(c => `${c.drag ? c.drag + '+左键' : '左键'}拖=${c.key}`);
+    dh.textContent = combos.join('　');
+  }
+}
+
+function modelFirstTask(){
+  // 个人版：没有多人审核/账号那一套，所有任务一律按单人一层处理
+  // （界面行为和模型初筛任务一致：没有环节条、没有身份、没有登录门禁）
+  return true;
+}
+
+function bindSbar(){
+  const sg = document.getElementById('sgStage');
+  if(!sg) return;
+  if(modelFirstTask()){
+    // 模型起草过的任务只有一层，没有环节可切、也没有身份可换 —— 整条收起。
+    const bar = document.getElementById('sbar');
+    if(bar) bar.style.display = 'none';
+    CUR_STAGE = 'final';
+    return;
+  }
+  const bar = document.getElementById('sbar');
+  if(bar) bar.style.display = 'flex';
+  sg.querySelectorAll('button').forEach(b=>{
+    b.classList.toggle('on', b.dataset.s === CUR_STAGE);
+    b.onclick = async ()=>{
+      if(b.dataset.s === CUR_STAGE) return;
+      const want = b.dataset.s;
+      // 审核和终审都要两个人。一个人初筛的必须另一个人审 ——
+      // 只有一个账号就进这两个环节，双人鉴定等于没做。
+      if(!RO_MODE && (want === 'review' || want === 'final') && !modelFirstTask()){
+        await loadStaff();
+        if(STAFF.length < 2){
+          showAuth();
+          AUTH_MODE = 'create';
+          renderAuth();
+          toast('审核要另一个人，先建第二个账号');
+          return;
+        }
+      }
+      // 终审还要两个人各自验一次密码
+      if(!RO_MODE && want === 'final' && !modelFirstTask()){
+        // 进终审前先把审核过一遍：凡是初筛过的条目，都得有人在审核环节切到过。
+        // 「切过」是这套软件里能拿到的最实在的证据 —— 档位可以不改，
+        // 但你至少得打开看过，才知道要不要改。
+        const notRev = DATA.filter(d => {
+          if(!d.scr_cat) return false;                 // 没初筛过的不管
+          if(d.rev_by && d.rev_by !== d.scr_by) return false;   // 有人真改过档位
+          const sv = d.seen && d.seen.review;
+          if(!sv) return true;
+          return (sv.who || '') === (d.scr_by || '');  // 自己审自己不算
+        });
+        if(notRev.length){
+          const who = [...new Set(notRev.map(d => d.scr_by || '(未知)'))].slice(0, 3).join('、');
+          toast(`${notRev.length} 条还没人审过（初筛人：${who}），切到审核环节逐条过一遍`);
+          return;
+        }
+      }
+      if(!RO_MODE && want === 'final' && !modelFirstTask() && !FINAL_TOKEN){
+        const ok = await askFinalUnlock();
+        if(!ok) return;
+      }
+      CUR_STAGE = want;
+      localStorage.setItem('wb_stage', CUR_STAGE);
+      sg.querySelectorAll('button').forEach(x=>x.classList.toggle('on', x.dataset.s===CUR_STAGE));
+      if(CUR_STAGE !== 'screen'){ CUR_WHO = CUR_WHO || ''; }
+      // 切环节：先重算列表，再看新环节有没有东西可显示。
+      // 有 → 交给 show() 整片覆盖（不动 DOM，免得清空和重绘之间留一个白屏帧）；
+      // 没有 → 才清干净，不然右边还挂着上一个环节那张图。
+      cur = 0;
+      paintWho(); renderList();
+      if(!view.length){
+        const _f = document.getElementById('frames'); if(_f) _f.innerHTML = '';
+        const _t = document.getElementById('title');  if(_t) _t.innerHTML = '';
+        const _p = document.getElementById('panel');  if(_p) _p.innerHTML = '';
+        const _v = document.getElementById('vmark');  if(_v){ _v.className = ''; _v.textContent = ''; }
+      }
+      show(); tally();
+    };
+  });
+  document.getElementById('btnWho').onclick = openWho;
+  paintWho();
+}
+
+// 写回时该记谁。
+// 初筛/审核就是当前登录的人；终审是两个人一起解锁的，必须记两个人 ——
+// 只写 CUR_WHO 的话，最终确认人那列永远只有一个名字，双人终审等于没留痕。
+/* ═══════════ 定稿之后的两种视角 ═══════════ */
+// 终审做完 → 任务定稿 → 三个环节都不许再写。
+// 再进梳理页先问：只来看记录，还是要继续改。
+//   查看记录  不用登录，三个环节全列，只读
+//   继续修改  要登两个终审人的账号，改完定稿状态清掉，终审要重做
+let TASK_META = {};
+let RO_MODE = false;
+
+async function pickViewMode(){
+  const box = document.getElementById('whoBox');
+  const mask = document.getElementById('whoMask');
+  const t = TASK_META || {};
+  const by = (t.finalized_by || []).join(' + ') || '（未记录）';
+  box.innerHTML = `
+    <h3>这个任务已经定稿</h3>
+    <div class="sub">
+      定稿时间：${t.finalized_at || '（未记录）'}<br>
+      终审人：${by}<br><br>
+      看记录不需要登录，只能看不能改。<br>
+      要继续修改，得两个终审人都验一次密码。
+    </div>
+    <div class="ft" style="flex-direction:column;gap:8px">
+      <button id="vRecord" style="width:100%" class="pri">只看记录</button>
+      <button id="vEdit" style="width:100%">继续修改（要登录）</button>
+    </div>`;
+  mask.classList.add('on');
+  return await new Promise(res=>{
+    box.querySelector('#vRecord').onclick = ()=>{
+      mask.classList.remove('on');
+      RO_MODE = true;
+      res('view');
+    };
+    box.querySelector('#vEdit').onclick = ()=>{
+      mask.classList.remove('on');
+      res('edit');
+    };
+  });
+}
+
+function whoForStage(){
+  if(CUR_STAGE === 'final' && FINAL_WHO.length === 2) return FINAL_WHO.join(' + ');
+  // 模型初筛任务没有身份登录这一层：人工改完就是定稿，署名记「人工」
+  if(!CUR_WHO && modelFirstTask()) return '人工';
+  return CUR_WHO || '';
+}
+
+function paintWho(){
+  const el = document.getElementById('whoName');
+  const lab = document.getElementById('whoLabel');
+  const tip = document.getElementById('sbarTip');
+  if(lab) lab.textContent = (CUR_STAGE === 'final') ? '确认人' : '身份';
+  if(el){
+    // 终审环节显示两个人。两种来源：
+    //   正在操作的会话 —— FINAL_WHO（刚解锁的两个人）
+    //   只读看记录   —— TASK_META.finalized_by（定稿时记下的两个人）
+    const _fin = (FINAL_WHO && FINAL_WHO.length === 2 ? FINAL_WHO
+                  : (RO_MODE && (TASK_META.finalized_by || []).length === 2
+                     ? TASK_META.finalized_by : null));
+    if(CUR_STAGE === 'final' && _fin){
+      el.textContent = _fin.join(' + ');
+    }else if(RO_MODE){
+      el.textContent = '只读';
+    }else{
+      el.textContent = CUR_WHO || (modelFirstTask() ? '本机' : '未选');
+    }
+  }
+
+  // 能不能写回，和「现在是谁」绑在一起。
+  // 光把提示写在小字里没用 —— 档位标记看起来还能点，点了才弹一句「先选身份」。
+  // 直接把它变灰、光标改成禁用，一眼就知道现在只能看不能判。
+  const canWrite = !RO_MODE && (!!CUR_WHO || modelFirstTask());
+  const lo = document.getElementById('btnLogout');
+  const wh = document.getElementById('btnWho');
+  if(RO_MODE){
+    if(lo) lo.style.display = 'none';
+    if(wh) wh.style.display = 'none';
+  }else{
+    if(lo){ lo.style.display = ''; lo.style.opacity = CUR_WHO ? '' : '.4';
+            lo.style.cursor = CUR_WHO ? '' : 'not-allowed'; }
+    if(wh) wh.style.display = '';
+  }
+  const vm = document.getElementById('vmark');
+  if(vm){
+    vm.style.opacity = canWrite ? '' : '.35';
+    vm.style.cursor = canWrite ? '' : 'not-allowed';
+    vm.style.filter = canWrite ? '' : 'grayscale(1)';
+    vm.title = canWrite ? '点击切换分类' : (STAFF.length ? '先选身份才能改档' : '先点「切换身份」建一个');
+  }
+  const fr = document.getElementById('frames');
+  if(fr) fr.style.opacity = canWrite ? '' : '.85';
+
+  if(tip){
+    if(RO_MODE){
+      tip.textContent = '查看记录 · 只读，不能改';
+    }else if(modelFirstTask()){
+      tip.textContent = '整理模式 · 改完即存';
+    }else if(!STAFF.length){
+      tip.textContent = '还没有任何身份 —— 点「切换身份」建一个，建完才能判';
+    }else if(!CUR_WHO){
+      tip.textContent = '现在只能看。' + stageName(CUR_STAGE) + '环节要选身份才能写回';
+    }else if(CUR_STAGE === 'review'){
+      tip.textContent = '只显示别人初筛过的，你自己的审不了';
+    }else{
+      tip.textContent = '';
+    }
+  }
+}
+
+
+/* ═══════════ 登录 / 创建账号 ═══════════ */
+// 双人模式的账号系统。进梳理页先过这一关：
+//   一个账号都没有 → 创建账号页（可切登录，但没号可登）
+//   有账号       → 登录页（可切创建，给新人开号）
+// 一个账号就能开始初筛。要审核/终审，至少两个 —— 一个人初筛的必须另一个人审，
+// 不然双人鉴定就是一句话。
+let AUTH_MODE = 'login';     // 'login' | 'create'
+let AUTH_TIMER = null;
+const IDLE_MS = 5 * 60 * 1000;
+
+function authMsg(t){ const m = document.getElementById('aMsg'); if(m) m.textContent = t || ''; }
+
+function showAuth(){
+  AUTH_MODE = STAFF.length ? 'login' : 'create';
+  renderAuth();
+  document.getElementById('authMask').classList.add('on');
+}
+function hideAuth(){
+  document.getElementById('authMask').classList.remove('on');
+}
+function switchAuth(){
+  AUTH_MODE = (AUTH_MODE === 'login') ? 'create' : 'login';
+  if(AUTH_MODE === 'login' && !STAFF.length){ AUTH_MODE = 'create'; }
+  renderAuth();
+}
+
+// 密码框三件事：
+//   1 刚敲的那个字符露出来 800ms，之后变回圆点 —— 大小写输错当场能看见
+//   2 眼睛按钮切全显 / 全隐
+//   3 大小写锁定开着时在下面提示
+// contenteditable 的取值。密码框不用 <input> 了 ——
+// Edge 的密码管理器看到「用户名 input + 密码 input 相邻」就弹「保存密码？」，
+// 启动参数禁不掉（--app 模式下这个 bubble 由渲染进程自己弹）。
+// 换成 contenteditable div 后，页面里一个 password 语义的元素都没有，它就不弹了。
+function wfText(id){
+  const el = document.getElementById(id);
+  if(!el) return '';
+  return (el.textContent || '').replace(/\u00a0/g, ' ');
+}
+
+function wirePwBox(inp){
+  if(!inp || inp.__wired) return;
+  inp.__wired = true;
+  inp.__shown = false;       // 眼睛是否处于「全显」
+
+  const reveal = ()=>{
+    if(inp.__shown) return;
+    inp.style.webkitTextSecurity = 'none';
+    clearTimeout(inp.__t);
+    inp.__t = setTimeout(()=>{
+      if(!inp.__shown) inp.style.webkitTextSecurity = 'disc';
+    }, 800);
+  };
+
+  inp.addEventListener('input', ()=>{
+    reveal();
+    // 两个密码框任一变化，都重新核对一致性
+    const tip = document.getElementById(inp.id + 'Tip');
+    if(tip && inp.id === 'aPwd2'){
+      const a = document.getElementById('aPwd');
+      if(a && wfText(inp.id || inp) && a.value !== wfText(inp.id || inp)){
+        tip.textContent = '两次输的不一样';
+      }else{
+        tip.textContent = '';
+      }
+    }
+  });
+
+  const caps = e=>{
+    if(typeof e.getModifierState !== 'function') return;
+    const tip = document.getElementById(inp.id + 'Tip');
+    if(!tip) return;
+    const on = e.getModifierState('CapsLock');
+    if(on) tip.textContent = '⚠ 大写锁定开着';
+    else if(inp.id === 'aPwd2'){
+      const a = document.getElementById('aPwd');
+      tip.textContent = (a && wfText(inp.id || inp) && a.value !== wfText(inp.id || inp)) ? '两次输的不一样' : '';
+    }else tip.textContent = '';
+  };
+  inp.addEventListener('keydown', caps);
+  inp.addEventListener('keyup', caps);
+
+  // contenteditable 的两个坑：回车会插 <br>，粘贴会带格式。
+  // 密码框只要一行纯文本。
+  inp.addEventListener('keydown', e=>{
+    if(e.key === 'Enter'){ e.preventDefault(); }
+    if(e.key === 'Tab'){ /* 让它正常跳下一个 */ }
+  });
+  inp.addEventListener('paste', e=>{
+    e.preventDefault();
+    const t = (e.clipboardData || window.clipboardData).getData('text') || '';
+    const clean = t.replace(/[\r\n\t]/g, '').slice(0, 40 - (wfText(inp.id)||'').length);
+    document.execCommand('insertText', false, clean);
+  });
+  // 挡住 drag 进来带格式
+  inp.addEventListener('drop', e=>e.preventDefault());
+}
+
+function wireEye(box){
+  box.querySelectorAll('.pweye').forEach(el=>{
+    el.onclick = ()=>{
+      const inp = box.querySelector('#' + el.dataset.for);
+      if(!inp) return;
+      inp.__shown = !inp.__shown;
+      inp.style.webkitTextSecurity = inp.__shown ? 'none' : 'disc';
+      el.style.opacity = inp.__shown ? '1' : '.5';
+    };
+  });
+}
+
+function renderAuth(){
+  const box = document.getElementById('authBox');
+  if(!box) return;
+  const isLogin = AUTH_MODE === 'login';
+
+  const lede = isLogin
+    ? `这台机器上已经有 ${STAFF.length} 个账号。用你自己的登进去。`
+    : `<b>先建一个账号。</b>建完就能开始初筛。<br><br>
+       <b>两条规矩：</b><br>
+       ① 一个人初筛过的条目，只能由另一个人审核 —— 所以真正的双人鉴定至少要两个账号。
+          现在只建一个也能进初筛，等要审核时再建第二个。<br>
+       ② 素材多的时候各人登自己的号初筛，<b>不要几个人共用一个账号</b>。
+          共用一个号，审核时「不是自己初筛的」这条就查不出来了，双人鉴定等于没做。<br><br>
+       密码只防认错人和误操作，不当安全边界用。`;
+
+  const mems = isLogin ? STAFF.map(m =>
+      `<div class="mem" data-n="${m.name}"><span class="nm">${m.name}</span>
+        <span class="hh">${m.hint || ''}</span></div>`).join('') : '';
+
+  // 密码框不用 type=password —— 换成 text + -webkit-text-security: disc，
+  // 这样能在「刚敲的那个字符」上临时去掉遮罩，让人看清自己按的是大写还是小写。
+  // type=password 做不到逐字符显示。
+  // autocomplete / name 都刻意做成浏览器不认识的形态，
+  // 否则 Edge 的密码管理器会把它当成登录表单，每次提交弹「保存密码？」。
+  const pwField = (id, ph) => `
+    <div class="pwwrap">
+      <div id="${id}" class="pwedit pwin" contenteditable="true" spellcheck="false"
+        autocapitalize="off" data-ph="${ph}"
+        style="-webkit-text-security:disc;text-security:disc"></div>
+      <span class="pweye" data-for="${id}" title="显示 / 隐藏">👁</span>
+    </div>
+    <div class="pwtip" id="${id}Tip"></div>`;
+
+  const createForm = `
+    <div class="lb">账号名</div>
+    <input id="aName" name="wb_user_x" placeholder="用真名或工号，审核时能对上人" maxlength="20"
+      autocomplete="off" data-lpignore="true" data-form-type="other">
+    <div class="lb">密码</div>
+    ${pwField('aPwd', '至少 4 位')}
+    <div class="lb">再输一遍密码</div>
+    ${pwField('aPwd2', '两边要一致')}
+    <div class="lb">密码提示</div>
+    <input id="aHint" placeholder="忘了要靠它想起来，必填" maxlength="40">
+    <div class="ft"><button class="pri" id="aCreate" style="width:100%">建这个账号</button></div>`;
+
+  box.innerHTML = `
+    <h3>${isLogin ? '登录' : '创建账号'}</h3>
+    <div class="lede">${lede}</div>
+    ${isLogin ? `<div>${mems}</div>` : createForm}
+    <div class="msg" id="aMsg"></div>
+    <div class="switch" id="aSwitch">${isLogin ? '没有账号？建一个' : '已经有账号？去登录'}</div>`;
+
+  box.querySelector('#aSwitch').onclick = switchAuth;
+  wireEye(box);
+  ['aPwd','aPwd2'].forEach(id=>{
+    const el = box.querySelector('#' + id);
+    if(el) wirePwBox(el);
+  });
+
+  if(isLogin){
+    box.querySelectorAll('.mem').forEach(el=>{
+      el.onclick = ()=>{
+        const name = el.dataset.n;
+        const m = STAFF.find(x => x.name === name) || {};
+        box.innerHTML = `
+          <h3>${name}</h3>
+          <div class="lede">密码提示：${m.hint || '（没设提示）'}</div>
+          <div id="aPwd" class="pwedit" contenteditable="true" spellcheck="false"
+            data-ph="密码" style="-webkit-text-security:disc;text-security:disc"></div>
+          <div class="msg" id="aMsg"></div>
+          <div class="ft">
+            <button id="aHintBtn">看提示</button>
+            <button id="aBack">返回</button>
+            <button class="pri" id="aOk">登录</button>
+          </div>
+          ${keyGuideHTML()}`;
+        const inp = box.querySelector('#aPwd');
+        wirePwBox(inp);      // 这个 div 是刚建出来的，之前那次接线没赶上
+        inp.focus();
+        const doLogin = async ()=>{
+          try{
+            const r = await (await fetch('/api/staff/verify', {method:'POST',
+              headers:{'Content-Type':'application/json'},
+              body: JSON.stringify({name:name, pwd:wfText(inp.id || inp)})})).json();
+            if(r.ok){ afterLogin(name); }
+            else { authMsg(r.msg || '密码不对'); }
+          }catch(e){ authMsg('登录失败'); }
+        };
+        box.querySelector('#aOk').onclick = doLogin;
+        inp.onkeydown = ev => { if(ev.key === 'Enter') doLogin(); };
+        box.querySelector('#aHintBtn').onclick = ()=> authMsg('提示：' + (m.hint || '没设'));
+        box.querySelector('#aBack').onclick = renderAuth;
+      };
+    });
+  }else{
+    const doCreate = async ()=>{
+      const n = wfText('aName').trim();
+      const p = wfText('aPwd');
+      const p2 = wfText('aPwd2');
+      const h = wfText('aHint').trim();
+      if(!n){ authMsg('账号名不能空'); return; }
+      if(!p || p.length < 4){ authMsg('密码至少 4 位'); return; }
+      if(p !== p2){
+        authMsg('两次输的密码不一样');
+        const tip = box.querySelector('#aPwd2Tip');
+        if(tip) tip.textContent = '两次输的不一样';
+        return;
+      }
+      if(!h){ authMsg('密码提示必填，忘了要靠它'); return; }
+      try{
+        const r = await (await fetch('/api/staff/create', {method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({name:n, pwd:p, hint:h})})).json();
+        if(r.ok){ afterLogin(n); }
+        else { authMsg(r.msg || '建失败'); }
+      }catch(e){ authMsg('建失败'); }
+    };
+    box.querySelector('#aCreate').onclick = doCreate;
+    box.querySelector('#aHint').onkeydown = ev => { if(ev.key === 'Enter') doCreate(); };
+  }
+}
+
+async function afterLogin(name){
+  CUR_WHO = name;
+  await loadStaff();
+  hideAuth();
+  paintWho();
+  renderList(); show(); tally();
+  resetIdle();
+  const need = STAFF.length < 2;
+  toast('已登录：' + name + (need ? '（目前只有一个账号，只能初筛）' : ''));
+}
+
+// 下号
+function logout(reason){
+  CUR_WHO = '';
+  if(AUTH_TIMER){ clearTimeout(AUTH_TIMER); AUTH_TIMER = null; }
+  paintWho();
+  showAuth();
+  if(reason) authMsg(reason);
+}
+
+// 五分钟没操作自动下号 —— 免得人走了账号还挂着，别人接着用就成了公用账号
+function resetIdle(){
+  if(AUTH_TIMER) clearTimeout(AUTH_TIMER);
+  if(!CUR_WHO) return;
+  AUTH_TIMER = setTimeout(()=>{ logout('五分钟没操作，已自动下号'); }, IDLE_MS);
+}
+['mousemove','keydown','click','wheel'].forEach(ev=>{
+  document.addEventListener(ev, ()=>{ if(CUR_WHO) resetIdle(); }, {passive:true});
+});
+
+async function openWho(){
+  await loadStaff();
+  const box = document.getElementById('whoBox');
+  const mask = document.getElementById('whoMask');
+  const mems = STAFF.map(m=>`<div class="mem" data-n="${m.name}">
+      <span class="nm">${m.name}</span><span class="hh">${m.hint||''}</span></div>`).join('')
+    || '<div style="color:#666;font-size:12px;padding:8px 0">还没有身份，先建一个</div>';
+  box.innerHTML = `
+    <h3>选择身份</h3>
+    <div class="sub">当前环节：${stageName(CUR_STAGE)}。
+      初筛和审核要不同的人；最终确认要两个人各自输一次。</div>
+    <div style="margin-bottom:14px">${mems}</div>
+    <div style="border-top:1px solid #262626;padding-top:14px">
+      <div class="lb">建新身份</div>
+      <input id="wName" placeholder="身份名，如 张三 / A" maxlength="20">
+      <div id="wPwd" class="pwedit" contenteditable="true" spellcheck="false" data-ph="密码，至少 4 位" style="-webkit-text-security:disc;text-security:disc"></div>
+      <input id="wHint" placeholder="密码提示（忘了要靠它想起来，必填）" maxlength="40">
+      <button id="wCreate" style="width:100%;margin-top:2px">建这个身份</button>
+    </div>
+    <div class="msg" id="wMsg"></div>
+    <div class="ft"><button id="wClose">关闭</button></div>`;
+  mask.classList.add('on');
+
+  box.querySelectorAll('.mem').forEach(el=>{
+    el.onclick = ()=>{
+      const name = el.dataset.n;
+      const m = STAFF.find(x=>x.name===name) || {};
+      box.innerHTML = `
+        <h3>${name}</h3>
+        <div class="sub">提示：${m.hint || '（没设提示）'}</div>
+        <div class="rw">
+          <div class="lb">密码</div>
+          <div id="vPwd" class="pwedit" contenteditable="true" spellcheck="false"
+            data-ph="输入密码" style="-webkit-text-security:disc;text-security:disc"></div>
+        </div>
+        <div class="msg" id="vMsg"></div>
+        <div class="ft">
+          <button id="vHint">忘了？看提示</button>
+          <button id="vBack">返回</button>
+          <button class="pri" id="vOk">确定</button>
+        </div>`;
+      const vp = box.querySelector('#vPwd');
+      vp.focus();
+      const doVerify = async ()=>{
+        try{
+          const r = await (await fetch('/api/staff/verify', {method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({name:name, pwd:wfText('vPwd')})})).json();
+          if(r.ok){
+            CUR_WHO = name;
+            paintWho(); mask.classList.remove('on');
+            renderList(); show(); tally();
+            toast('身份：' + name + '（' + stageName(CUR_STAGE) + '）');
+          }else{
+            box.querySelector('#vMsg').textContent = r.msg || '密码不对';
+          }
+        }catch(e){ box.querySelector('#vMsg').textContent = '验证失败'; }
+      };
+      box.querySelector('#vOk').onclick = doVerify;
+      vp.onkeydown = ev=>{ if(ev.key==='Enter') doVerify(); };
+      box.querySelector('#vHint').onclick = ()=>{
+        box.querySelector('#vMsg').textContent = '提示：' + (m.hint || '没设');
+      };
+      box.querySelector('#vBack').onclick = openWho;
+    };
+  });
+
+  // 一个人都没有时不给关 —— 关了就没法判，等于让人对着灰按钮干瞪眼
+  if(STAFF.length === 0){
+    const cl = box.querySelector('#wClose');
+    if(cl) cl.style.display = 'none';
+  } else {
+    ['wPwd'].forEach(id=>{ const el = box.querySelector('#' + id); if(el) wirePwBox(el); });
+  box.querySelector('#wClose').onclick = ()=> mask.classList.remove('on');
+  }
+  box.querySelector('#wCreate').onclick = async ()=>{
+    const n = box.querySelector('#wName').value.trim();
+    const p = wfText('wPwd');
+    const h = box.querySelector('#wHint').value.trim();
+    try{
+      const r = await (await fetch('/api/staff/create', {method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({name:n, pwd:p, hint:h})})).json();
+      if(r.ok){
+        // 建完直接用这个密码验一次，直接进 —— 不然刚建完还要回头再点一遍自己
+        try{
+          const v = await (await fetch('/api/staff/verify', {method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({name:n, pwd:p})})).json();
+          if(v.ok){
+            CUR_WHO = n;
+            paintWho();
+            mask.classList.remove('on');
+            renderList(); show(); tally();
+            toast('身份：' + n + '（' + stageName(CUR_STAGE) + '）');
+            return;
+          }
+        }catch(e){}
+        toast('已建身份 ' + n);
+        openWho();
+      }
+      else box.querySelector('#wMsg').textContent = r.msg || '建失败';
+    }catch(e){ box.querySelector('#wMsg').textContent = '建失败'; }
+  };
+}
+
+// 当前环节 + 身份能不能写这一条
+// 终审解锁凭证。两个人各验一次密码换来的，这个环节内一直有效。
+let FINAL_TOKEN = '';
+let FINAL_WHO = [];       // 终审解锁的那两个人
+
+async function askFinalUnlock(){
+  await loadStaff();
+  if(STAFF.length < 2){ toast('至少要有两个身份才能进终审'); return false; }
+  const box = document.getElementById('whoBox');
+  const mask = document.getElementById('whoMask');
+  const opts = STAFF.map(m=>`<option value="${m.name}">${m.name}</option>`).join('');
+  box.innerHTML = `
+    <h3>终审需要两个人</h3>
+    <div class="sub">进入最终确认环节要两位各自验一次密码。
+      验过之后这个环节里改条目不再重复要密码。</div>
+    <div class="rw"><div class="lb">第一个人</div>
+      <select id="u1" style="width:100%;background:#141414;border:1px solid #2e2e2e;
+        color:#e8e8e8;padding:8px 10px;border-radius:5px;font-size:13px">${opts}</select></div>
+    <div class="rw"><div class="lb">密码</div>
+      <div id="up1" class="pwedit" contenteditable="true" spellcheck="false" data-ph="第一个人密码" style="-webkit-text-security:disc;text-security:disc"></div></div>
+    <div class="rw"><div class="lb">第二个人</div>
+      <select id="u2" style="width:100%;background:#141414;border:1px solid #2e2e2e;
+        color:#e8e8e8;padding:8px 10px;border-radius:5px;font-size:13px">${opts}</select></div>
+    <div class="rw"><div class="lb">密码</div>
+      <div id="up2" class="pwedit" contenteditable="true" spellcheck="false" data-ph="第二个人密码" style="-webkit-text-security:disc;text-security:disc"></div></div>
+    <div class="msg" id="uMsg"></div>
+    <div class="ft"><button id="uCancel">取消</button>
+      <button class="pri" id="uOk">解锁终审</button></div>`;
+  mask.classList.add('on');
+  const s1 = box.querySelector('#u1'), s2 = box.querySelector('#u2');
+  if(STAFF.length >= 2) s2.value = STAFF[1].name;
+  return await new Promise(res=>{
+    box.querySelector('#uCancel').onclick = ()=>{ mask.classList.remove('on'); res(false); };
+    const go = async ()=>{
+      try{
+        const r = await fetch('/api/stage/unlock',{method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({who1:s1.value, pwd1:wfText('up1'),
+                               who2:s2.value, pwd2:wfText('up2')})}).then(x=>x.json());
+        if(r.ok){
+          FINAL_TOKEN = r.token;
+          FINAL_WHO = (r.who || []).slice(0, 2);   // 终审是两个人，顶栏要显示两个人
+          mask.classList.remove('on');
+          toast('终审已解锁：' + FINAL_WHO.join(' + '));
+          res(true);
+        }else{
+          box.querySelector('#uMsg').textContent = r.msg || '解锁失败';
+        }
+      }catch(e){ box.querySelector('#uMsg').textContent = '解锁失败'; }
+    };
+    box.querySelector('#uOk').onclick = go;
+  });
+}
+
+function canWriteHere(i){
+  if(RO_MODE) return {ok:false, why:'这是查看记录的视角，不能改'};
+  const d = DATA.find(x=>x.i===i);
+  if(!d) return {ok:false, why:'条目不存在'};
+  if(!CUR_WHO && !modelFirstTask()) return {ok:false, why:'先选身份'};
+  if(CUR_STAGE === 'review'){
+    const scrBy = d.scr_by || '';
+    if(!scrBy) return {ok:false, why:'这条还没人初筛'};
+    if(scrBy === CUR_WHO) return {ok:false, why:'这条是你自己初筛的，换个人审'};
+  }
+  return {ok:true, why:''};
+}
+
+/* ═══════════ 最终确认：两条并排看差异 ═══════════
+   只列初筛和审核不一致的条目。上面一条是初筛，下面一条是审核。
+   左键 = 采纳审核，右键 = 维持初筛，+ = 两条都收起来置待定，- = 放回来。 */
+let FIN_HIDDEN = {};   // rel -> true，收起来的条目
+
+function isDiff(d){
+  // 模型起草的任务没有审核这一层，比的是「模型起草」和「人定稿」
+  if(modelFirstTask()){
+    const m_cat = d.init_cat || '';
+    const f_cat = d.fin_cat || '';
+    if(!f_cat) return false;
+    return m_cat !== f_cat
+        || (d.init_basis||'') !== (d.fin_basis||'')
+        || (d.init_sev||'') !== (d.fin_sev||'');
+  }
+  const s_cat = d.scr_cat || '', r_cat = d.rev_cat || '';
+  if(!r_cat) return false;
+  return s_cat !== r_cat
+      || (d.scr_basis||'') !== (d.rev_basis||'')
+      || (d.scr_sev||'') !== (d.rev_sev||'');
+}
+
+// 终审定稿。点之前要满足：两个人在场（FINAL_WHO）+ 每条都做完最终确认。
+async function finalizeTask(){
+  if(!FINAL_WHO || FINAL_WHO.length < 2){ toast('先点「最终确认」用两个人解锁'); return; }
+  const undone = DATA.filter(d => d.scr_cat && !d.fin_cat);
+  if(undone.length){ toast(`还有 ${undone.length} 条没做最终确认`); return; }
+  if(!confirm('定稿之后初筛和审核都不能再改。要改得两个终审人重新登录。\n确认定稿？')) return;
+  try{
+    const r = await (await fetch('/api/task/finalize',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({by: FINAL_WHO})})).json();
+    if(!r.ok){ toast(r.msg || '定稿失败'); return; }
+    TASK_META = Object.assign({}, TASK_META, {finalized:1, finalized_by:r.by, finalized_at:r.at});
+    toast('已定稿：' + r.by.join(' + ') + ' · ' + r.at);
+    paintWho();
+  }catch(e){ toast('定稿失败'); }
+}
+
+function showFinal(d, c){
+  const vm = document.getElementById('vmark');
+  vm.className = ''; vm.textContent = '';
+
+  // 模型起草的任务：只有两条 —— 模型起草的那版，人改完的这版。
+  // 减号收起「人定稿」那条，就只剩模型的原判，方便对照。
+  if(modelFirstTask()){
+    const mCat = d.init_cat || '—';
+    const fCat = d.fin_cat || '';
+    const hidden = !!FIN_HIDDEN[d.rel];
+    const fLine = fCat
+      ? `<div class="fb ${css(fCat)} fb-fin"><b>人定稿 ${esc2(d.fin_by||'')}</b><span>${fCat}</span></div>`
+      : `<div class="fb" style="opacity:.5"><b>人定稿</b><span>未改</span></div>`;
+    document.getElementById('title').innerHTML = `
+      <div class="fin-wrap">
+        <div class="fin-head">
+          <span class="fin-tip">左键改档位 · －收起这两条看单条 · ＋放回</span>
+        </div>
+        <div class="fin-bars">
+          <div class="fb ${css(mCat)} fb-fin"><b>模型起草</b><span>${mCat}</span></div>
+          ${hidden ? `<div class="fb fb-hidden">（已收起，人定稿的记录仍在）</div>` : fLine}
+        </div>
+        <div class="fin-ok" id="finOk"></div>
+        <div class="fin-basis">
+          <div class="bs"><span class="bl">模型</span>${esc2(d.init_basis||'（空）')}</div>
+          <div class="bs fin"><span class="bl">人定稿</span>${esc2(d.fin_basis||'（未改）')}</div>
+        </div>
+      </div>`;
+  bindListMode();   // #title 刚重建，按钮补回来
+    const okEl0 = document.getElementById('finOk');
+    if(okEl0){
+      okEl0.innerHTML = fCat
+        ? `<span style="color:#3fb950;font-size:12px">已定稿，改完直接生效</span>`
+        : `<span style="color:#666;font-size:11px">模型起草完还没人改，按档位键或拖框改一条</span>`;
+    }
+    return;
+  }
+
+  const sCat = d.scr_cat || '—', rCat = d.rev_cat || '—';
+  const sBy  = d.scr_by || '?',  rBy  = d.rev_by || '?';
+  const fCat = d.fin_cat || '';
+  const hidden = !!FIN_HIDDEN[d.rel];
+
+  const bar = (cat, who, tag) => {
+    if(hidden && !fCat) return `<div class="fb fb-hidden">（已收起，${tag}${who} 的记录仍在）</div>`;
+    return `<div class="fb ${css(cat)}" data-cat="${cat}" data-who="${who}">
+      <b>${tag}${who}</b><span>${cat}</span></div>`;
+  };
+
+  let finLine = '';
+  if(fCat){
+    finLine = `<div class="fb ${css(fCat)} fb-fin"><b>最终确定</b><span>${fCat}</span></div>`;
+  }
+
+  document.getElementById('title').innerHTML = `
+    <div class="fin-wrap">
+      <div class="fin-head">
+        <span class="fin-tip">左键采纳审核 · 右键维持初筛 · ＋收起两条置待定 · －放回</span>
+      </div>
+      <div class="fin-bars">
+        ${bar(sCat, sBy, '初筛')}
+        ${bar(rCat, rBy, '审核')}
+        ${finLine}
+      </div>
+      <div class="fin-ok" id="finOk"></div>
+      <div class="fin-basis">
+        <div class="bs"><span class="bl">初筛 ${sBy}</span>${esc2(d.scr_basis||'（空）')}</div>
+        <div class="bs"><span class="bl">审核 ${rBy}</span>${esc2(d.rev_basis||'（空）')}</div>
+        <div class="bs fin"><span class="bl">最终</span>${esc2(d.fin_basis||'（未定）')}</div>
+      </div>
+    </div>`;
+  bindListMode();   // #title 刚重建，按钮补回来
+
+  // 双人确认状态
+  const okEl = document.getElementById('finOk');
+  if(okEl){
+    const ok = d.fin_ok || [];
+    if(!fCat){
+      okEl.innerHTML = '<span style="color:#666;font-size:11px">先定最终意见，再找第二个人确认</span>';
+    }else if(FINAL_TOKEN){
+      okEl.innerHTML = `<span style="color:#3fb950;font-size:12px">终审已解锁</span>`;
+    }else{
+      okEl.innerHTML = `<span style="color:#d4a017;font-size:12px">终审已解锁，改完直接生效</span>`;
+    }
+  }
+
+  // 终审页脚放一个定稿按钮（只在能写的时候出现）
+  if(!RO_MODE){
+    const bar = document.getElementById('panel');
+    if(bar && !document.getElementById('btnFinalize')){
+      const b = document.createElement('button');
+      b.id = 'btnFinalize';
+      b.textContent = '定稿（锁死三个环节）';
+      b.style.cssText = 'margin:10px 0 0 0;padding:8px 16px;background:#2ea043;color:#fff;'
+                      + 'border:0;border-radius:6px;cursor:pointer;font-size:13px';
+      b.onclick = finalizeTask;
+      bar.appendChild(b);
+    }
+  }
+  const wrap = document.querySelector('.fin-bars');
+  if(wrap){
+    wrap.querySelectorAll('.fb[data-cat]').forEach(el=>{
+      el.onclick = ()=> finDecide(d, el.dataset.cat, el.dataset.who, 'adopt');
+      el.oncontextmenu = ev=>{ ev.preventDefault(); finDecide(d, el.dataset.cat, el.dataset.who, 'keep'); };
+    });
+  }
+}
+
+async function renderFinalPane(d){
+  showFinal(d, null);
+  const fs = (await loadFrames(d.rel)).map(x=>x.u?x:{u:x,t:''});
+  // 期间用户可能已经切走了。旧请求慢回来覆盖当前条目 = 帧区和标题对不上。
+  if((view[cur]||{}).rel !== d.rel) return;
+  window.__frames = fs; window.__fi = d.i;
+  window.__ftimes = fs.map(x=>x.t||'');
+  const F = document.getElementById('frames');
+  if(!fs.length){
+    F.innerHTML = `<figure style="grid-column:1/-1"><img src="${esc2(d.img)}"></figure>`;
+  }else{
+    F.innerHTML = fs.map((x,k)=>`<figure data-u="${x.u||x}" data-idx="${k}">
+      <span>${String(k+1).padStart(2,'0')} ${window.__ftimes[k]}</span><img src="${x.u||x}" loading="lazy"></figure>`).join('');
+  }
+  const cols = document.getElementById('cols');
+  if(cols){
+    const v = localStorage.getItem('cols_land') || 8;
+    cols.value = v;
+    document.documentElement.style.setProperty('--cols', v);
+  }
+}
+
+// 拼进 HTML 属性时要连引号一起转，否则属性值里带 " 就能逃逸出去。
+function esc2(t){ return String(t||'').replace(/[&<>"']/g, m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+
+async function finDecide(d, cat, who, mode){
+  if(!CUR_WHO){ toast('先选身份'); return; }
+  // 采纳审核 = 最终等于审核；维持初筛 = 最终等于初筛
+  const finalCat = mode === 'adopt' ? (d.rev_cat || cat) : (d.scr_cat || cat);
+  const finalBasis = mode === 'adopt' ? (d.rev_basis||'') : (d.scr_basis||'');
+  try{
+    const r = await fetch('/api/stage/write',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({rel:d.rel, stage:'final', who:whoForStage(),
+                           cat:finalCat, sev:'', basis:finalBasis})}).then(x=>x.json());
+    if(!r.ok){ toast(r.msg||'写不进去'); return; }
+    d.fin_cat = finalCat; d.fin_basis = finalBasis; d.fin_by = whoForStage();
+    toast(mode==='adopt' ? '已采纳审核 → ' + finalCat : '已维持初筛 → ' + finalCat);
+    show(); tally();
+  }catch(e){ toast('写失败'); }
+}
+
+// 减号：收起「最终」那一条，只看旧记录。
+// 纯显示切换，不动数据 —— 旧记录一条都不能丢。
+function finHide(d){
+  FIN_HIDDEN[d.rel] = true;
+  show();
+}
+
+
+
+function finShowBack(d){
+  FIN_HIDDEN[d.rel] = false;
+  show();
+}
+
+// 档位列表跟着配置走，用户加了新档位这里自动有
+const VALID_CAT = () => TAX.map(c=>c.key);
+async function push(i, onlyFrames){
+  const c=get(i);
+  const d = DATA.find(x=>x.i===i);
+  if(!d) return;
+  // 帧标记跟环节无关，走老接口即可
+  try{
+    await fetch('/api/update',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({rel:d.rel, frames:c.frames||{}})});
+  }catch(e){}
+  if(onlyFrames) { updateBadge(i); return; }
+  if(!VALID_CAT().includes(c.cat)) return;
+
+  const gate = canWriteHere(i);
+  if(!gate.ok){
+    toast(gate.why);
+    return;
+  }
+  try{
+    const r = await fetch('/api/stage/write',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({rel:d.rel, stage:CUR_STAGE,
+                           who: whoForStage(),
+                           cat:c.cat, sev:c.sev.join('、'), basis:c.basis,
+                           sev_detail:c.sev_detail||''})}).then(x=>x.json());
+    if(!r.ok){ toast(r.msg || '写不进去'); return; }
+    // 写回后刷新本地这条的三层字段，双条显示才对
+    d.scr_cat = d.scr_cat || ''; 
+    if(CUR_STAGE==='screen'){ d.scr_cat=c.cat; d.scr_sev=c.sev.join('、'); d.scr_basis=c.basis; d.scr_by=CUR_WHO; d.scr_sev_detail=c.sev_detail||''; }
+    if(CUR_STAGE==='review'){ d.rev_cat=c.cat; d.rev_sev=c.sev.join('、'); d.rev_basis=c.basis; d.rev_by=CUR_WHO; d.rev_sev_detail=c.sev_detail||''; }
+    if(CUR_STAGE==='final'){ d.fin_cat=c.cat; d.fin_sev=c.sev.join('、'); d.fin_basis=c.basis; d.fin_by=whoForStage(); d.fin_sev_detail=c.sev_detail||''; }
+    d.stage = r.stage || CUR_STAGE;
+  }catch(e){}
+  updateBadge(i);
+}
+function updateBadge(i){
+  const el = document.querySelector('#list .item[data-i="'+i+'"]');
+  if(!el) return;
+  const tg = get(i).tags || [];
+  el.querySelectorAll('.badge,.chg').forEach(x=>x.remove());
+  tg.forEach(t=>{ const b=document.createElement('span'); b.className='badge '+css(t); b.textContent=t; el.appendChild(b); });
+  if(changed(i)){ const dot=document.createElement('span'); dot.className='chg'; dot.textContent='●'; el.appendChild(dot); }
+  // 筛选状态下改判出界 -> 移出列表
+  if(filter!=='all' && filter!=='*' && !tg.includes(filter)){ el.remove(); }
+  tally();
+}
+
+async function loadFrames(key){
+  // 用 rel 而不是序号：序号由数组下标兜底，items 一变就错位到别的视频
+  if(frameCache[key]) return frameCache[key];
+  try{
+    const r = await fetch('/api/frames?rel=' + encodeURIComponent(key));
+    const a = await r.json();
+    frameCache[key] = a;
+    return a;
+  }catch(e){ return []; }
+}
+// 列表视图：flat 全平铺，tree 按源文件目录分组
+let LISTMODE = localStorage.getItem('wb_listmode') || 'flat';
+
+let TREE_OPEN = {};
+
+function toggleGrp(enc){
+  const name = decodeURIComponent(enc);
+  TREE_OPEN[name] = !TREE_OPEN[name];
+  renderList();
+}
+
+// 列表顶部切「平铺 / 树形」。按钮状态记到 localStorage，重开还是上次那样。
+// 平铺/树形按钮要跟「▶ 原文件 / 📁 目录」同一行，就得塞进 #title。
+// #title 每次 show() 都整个重建，所以每个分支的 innerHTML 末尾都要带上它。
+const LB_BTN = '<button id="btnListMode" title="列表按平铺还是按目录树显示">☰ 平铺</button>';
+
+function bindListMode(){
+  const t = document.getElementById('title');
+  let btn = document.getElementById('btnListMode');
+  if(!btn && t){
+    // show() 每次整个重建 #title，按钮跟着消失。
+    // 与其在每条分支的模板里拼一遍（漏一处就没了），不如每次重建后补一个。
+    btn = document.createElement('button');
+    btn.id = 'btnListMode';
+    btn.title = '列表按平铺还是按目录树显示';
+    btn.textContent = LISTMODE === 'tree' ? '⊞ 树形' : '☰ 平铺';
+    t.insertBefore(btn, t.firstChild);   // 放最前面，跟「▶ 原文件」同行靠左
+  }
+  if(!btn) return;
+  const paint = ()=>{ btn.textContent = LISTMODE === 'tree' ? '⊞ 树形' : '☰ 平铺'; };
+  paint();
+  btn.onclick = ()=>{
+    LISTMODE = LISTMODE === 'tree' ? 'flat' : 'tree';
+    localStorage.setItem('wb_listmode', LISTMODE);
+    paint(); renderList();
+  };
+}
+
+// 个人版整理器没有「未初筛 / 未审核」警戒带；旧 DOM 若有残留，一并摘掉。
+function paintListBadges(){
+  document.querySelectorAll('#list .warnband').forEach(el=>el.remove());
+}
+
+// 这一条在当前环节算不算「碰过」。
+// 两条路都算：真写过（scr_by / rev_by 有值），或者停够时间被记了 seen。
+// 只看 seen 会漏掉「快速连按改完档位但没停住」的情况 ——
+// 档位都改了还挂着「未初筛」的黄带子，说不通。
+function touchedAt(d, stage){
+  stage = stage || CUR_STAGE;
+  // 模型起草任务：模型判了不等于人看过 —— 以人翻到过（seen）为准，翻过才摘黄带
+  if(modelFirstTask()) return !!(d.fin_by) || !!(d.seen && (d.seen.screen || d.seen.review || d.seen.final));
+  if(stage === 'screen') return !!(d.scr_by) || !!(d.seen && d.seen.screen);
+  if(stage === 'review') return !!(d.rev_by) || !!(d.seen && d.seen.review);
+  if(stage === 'final')  return !!(d.fin_by) || !!(d.seen && d.seen.final);
+  return false;
+}
+
+function renderList(){
+  view = DATA.filter(d=>{
+    // 终审环节只列初筛和审核不一致的条目 —— 一致的不需要两个人再对一遍
+    if(CUR_STAGE === 'final' && !isDiff(d) && !modelFirstTask()) return false;
+    // 审核环节只列别人初筛过的。自己的初筛自己审，双人鉴定就没了。
+    // 提示条一直写着这句，但列表没过 —— 等于能把「自审自」当正常流程走。
+    if(CUR_STAGE === 'review' && !modelFirstTask() && CUR_WHO){
+      if((d.scr_by || '') === CUR_WHO) return false;
+      if(!d.scr_cat) return false;      // 还没人初筛的，审核环节看不到
+    }
+    const tg=get(d.i).tags||[];
+    if(filter==='all') return true;
+    if(filter==='*') return changed(d.i);
+    return tg.includes(filter);
+  });
+  const L=document.getElementById('list');
+  const one = (d,k)=>{
+    const tg=get(d.i).tags||[];
+    // 个人版整理器：没有初筛 / 审核环节，不再给条目压「未初筛」警戒带。
+    const band = '';
+    // 只看记录时，档位前面标出这一步是谁做的 —— 检察院要能对上人
+    let owner = '';
+    if(RO_MODE){
+      // 只切过、没改档的条目 *_by 是空的，但 seen 里有「谁什么时候打开看过」。
+      // 不退回 seen 的话，审核人那一格永远是空白。
+      const _sv = d.seen || {};
+      const who = CUR_STAGE === 'screen'
+          ? (d.scr_by || d.scr_by_name || (_sv.screen && _sv.screen.who) || '')
+        : CUR_STAGE === 'review'
+          ? (d.rev_by || d.rev_by_name || (_sv.review && _sv.review.who) || '')
+          : (d.fin_by || d.fin_by_name || (_sv.final && _sv.final.who) || '');
+      if(who) owner = `<span class="ownr">${esc2(who)}</span>`;
+    }
+    const cvImg = d.img ? `<img src="${d.img}" loading="lazy" onerror="this.style.opacity=.15">` : '';
+    return `<div class="item ${SEL.has(d.i)?'sel':''}" data-i="${d.i}" data-k="${k}">
+      <div class="cv">${cvImg}${band}</div>
+      <div class="txt"><div class="nm">${esc2(d.name)}</div><div class="pj">${esc2(d.proj)}</div></div>
+      ${owner}${tg.map(t=>`<span class="badge ${css(t)}">${esc2(t)}</span>`).join('')}${changed(d.i)?'<span class="chg">●</span>':''}</div>`;
+  };
+
+  if(LISTMODE === 'tree'){
+    // 按源文件所在目录分组。目录默认收起，点一下才铺出来。
+    const groups = new Map();
+    view.forEach((d,k)=>{
+      const key = d.proj || '(根目录)';
+      if(!groups.has(key)) groups.set(key, []);
+      groups.get(key).push([d,k]);
+    });
+    L.innerHTML = [...groups.entries()].map(([name, arr])=>{
+      const open = !!TREE_OPEN[name];
+      const sel = arr.some(([d,k])=>k===cur);
+      return `<div class="tgrp${open?' open':''}${sel?' has-sel':''}" data-g="${encodeURIComponent(name)}">
+        <div class="thd" onclick="toggleGrp('${encodeURIComponent(name)}')">
+          <span class="tc">${open?'▾':'▸'}</span>
+          <span class="tn">${esc2(name)}</span>
+          <span class="tn2">${arr.length}</span>
+        </div>
+        ${open ? arr.map(([d,k])=>one(d,k)).join('') : ''}
+      </div>`;
+    }).join('');
+  }else{
+    L.innerHTML = view.map((d,k)=>one(d,k)).join('');
+  }
+  L.querySelectorAll('.item').forEach(el=>el.onclick=(ev)=>{
+    const k=+el.dataset.k;
+    const it=view[k]; if(!it) return;
+    if(ev.shiftKey){
+      const a=Math.min(selAnchor,k), b=Math.max(selAnchor,k);
+      SEL.clear();
+      for(let n=a;n<=b;n++) if(view[n]) SEL.add(view[n].i);
+    }else if(ev.ctrlKey || ev.metaKey){
+      if(SEL.has(it.i)) SEL.delete(it.i); else SEL.add(it.i);
+      selAnchor=k;
+    }else{
+      SEL.clear(); SEL.add(it.i); selAnchor=k;
+    }
+    cur=k; selectItem(true); show();
+  });
+  // selectItem 内部会调 renderList，这里再调就是死循环
+tally();
+}
+// 方向键切当前条时，让左侧列表的高亮跟着 cur 走：
+// SEL 置成只剩当前这条，树形模式把当前条所在分组展开并重建（组头 has-sel + 条目 .sel）。
+// 原来只调 selectItem()，它按 SEL 刷 .sel，而方向键没动过 SEL —— 高亮就一直停在鼠标点的那条。
+function followCur(){
+  const d = view[cur];
+  if(!d) return;
+  SEL.clear(); SEL.add(d.i); selAnchor = cur;
+  if(LISTMODE === 'tree'){
+    const g = d.proj || '(根目录)';
+    TREE_OPEN[g] = true;
+    renderList();
+  }
+  selectItem(true);
+}
+function selectItem(force){
+  previewCat = null;
+  const L=document.getElementById('list');
+  const items=L.querySelectorAll('.item');
+  if(!items.length){ renderList(); return; }
+  items.forEach(el=>{ const k=+el.dataset.k; el.classList.toggle('sel', SEL.has((view[k]||{}).i)); });
+  const se=[...items].find(el=>+el.dataset.i===(view[cur]||{}).i);
+  if(!se) return;
+  const lr=L.getBoundingClientRect(), er=se.getBoundingClientRect();
+  const mid=lr.top+lr.height/2, emid=er.top+er.height/2;
+  L.scrollTop += (emid-mid);
+}
+async function show(){
+  const d=view[cur]; if(!d) return; const c=get(d.i);
+  // 切到别的条目 → 把正在播的内置播放器收起来（中键打开后点别的项目，原来不会自动关）
+  try{
+    const _P = document.getElementById('player');
+    const _V = document.getElementById('vid');
+    if(_P && _P.classList.contains('on') && _V && _V.dataset.cur && _V.dataset.cur !== d.orig){
+      closePlayer();
+    }
+  }catch(e){}
+  // 只在「这一条在本环节还没有记录」时写一笔。
+  //
+  // 能按住一路趟过去，前提就是那些条目本来就有记录 —— 再写一遍是空转，
+  // 还会把原来那个 who / 时间戳覆盖掉（换个人按住趟一遍，归属人就变了）。
+  // 所以这里只补第一次：从没记过的才写，记过的原样不动。
+  // 按住方向键能不能趟过这一条：看「翻到这条的那一刻」它是否早就看过。
+  // 快照要在写 seen 之前取 —— 不能等 /api/seen 回来再算。
+  window.__repeatAllowed = touchedAt(d);
+  if(CUR_WHO || modelFirstTask()){
+    const stage = CUR_STAGE;
+    const who = CUR_WHO || '本机';
+    const already = !!(d.seen && d.seen[stage]);
+    const selfScreen = (stage === 'review' && (d.scr_by || '') === who);
+    const byWritten = (stage === 'screen' && !!d.scr_by) || (stage === 'review' && !!d.rev_by);
+    if(!already && !selfScreen && !byWritten){
+      const rel = d.rel;
+      fetch('/api/seen',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({rel:rel, stage:stage, who:who})}).then(r=>r.json())
+        .then(()=>{ if(!d.seen) d.seen = {}; d.seen[stage] = {who:who, t:0};
+                    paintListBadges(); }).catch(()=>{});
+    }
+  }
+  // 最终确认环节：只画差异对照，不画单条档位
+  if(CUR_STAGE === 'final' && isDiff(d) && !modelFirstTask()){
+    await renderFinalPane(d);
+    return;
+  }
+  const _tg = c.tags || [];
+  const vm=document.getElementById('vmark'); vm.className=_tg.length?css(_tg[0]):''; vm.textContent=_tg.join(' ');
+  // 文件名左边列表已经有了，标题不再重复。这一行只放操作和输入。
+  document.getElementById('title').innerHTML = `
+     <a href="javascript:void(0)" onclick="openPath('${encQ(d.orig)}')">▶ 原文件</a>
+     <a href="javascript:void(0)" onclick="openPath('${encQ(d.folder)}')">📁 目录</a>
+     <button onclick="itemRename()" title="改名（磁盘上的原视频一起改）">✏ 重命名</button>
+     <button onclick="itemCut()" title="剪切选中的条目">✂ 剪切</button>
+     <button onclick="itemPaste()" title="把剪切的视频移动到指定目录">📋 粘贴</button>
+     <button onclick="itemDelete()" title="删除选中条目和原视频">🗑 删除</button>
+     <textarea id="basis" rows="1" placeholder="判定依据（Enter 确认，Shift+Enter 换行）"></textarea>
+     <span style="color:#9cc8ff;font-size:11px">补充类标签</span><span class="chk">` + SEVS.map(s=>`<label><input type="checkbox" value="${s}" ${c.sev.includes(s)?'checked':''}>${s}</label>`).join('') + `</span>
+     <textarea id="sevDetail" rows="1" placeholder="补充表述（勾了补充类标签就填）"></textarea>
+     <div id="aisum" style="flex:1 0 100%;color:#9cc8ff;font-size:12px;line-height:1.7;${c.summary?'color:#9cc8ff':'display:none'}"><b style="color:#6a8fb0">内容总结</b> ${esc2(c.summary||'')}</div>
+     <span id="ftally" style="color:#8ab;font-size:11px"></span>
+     <span class="hint">列数</span><input type="range" id="cols" min="4" max="20" value="8"><span id="colsval" style="color:#9cf;font-size:12px;min-width:22px;text-align:center">8</span><span id="orient" style="color:#666;font-size:10px"></span>
+     <span style="color:#9cc8ff;font-size:11px">大小 ${(d.mb!=null?d.mb:'—')} MB · 时长 ${fmtDur(d.dur)} · 分辨率 ${d.w?(d.w+'×'+d.h):'—'}</span>
+     <span class="hint" style="line-height:1.9">
+        <b style="color:#9cc8ff">标签</b>
+        <span id="keyHint"></span>
+        <span style="color:#666">— 按一下打上，再按一下去掉；选中多条就一起切换（列表里 Shift 段选、Ctrl 多选）</span><br>
+        <b style="color:#9cc8ff">鼠标</b>
+        中键点帧 = 放原片　中键点播放器 = 关播　左键在帧上拖框进行标记，按住修饰键使用不同标记
+        <span id="dragHint" style="color:#666"></span>
+        <span onclick="openKeySettings()" style="color:#9cc8ff;cursor:pointer;
+          margin-left:8px;text-decoration:underline">⚙ 设置键位</span>
+      </span>`;
+  bindListMode();   // #title 刚重建，按钮补回来
+  document.querySelectorAll('.chk input').forEach(cb=>{
+    cb.onchange=async()=>{
+      const arr=[...document.querySelectorAll('.chk input:checked')].map(x=>x.value);
+      pending[d.i]=Object.assign(get(d.i),{sev:arr}); await push(d.i); selectItem();
+    };
+    cb.onmouseup=()=> setTimeout(()=>cb.blur(), 0);
+    cb.onkeyup=(ev)=>{ if(ev.key===' '||ev.key==='Enter') setTimeout(()=>cb.blur(), 0); };
+  });
+  const b=document.getElementById('basis'); b.value=c.basis;
+  autoGrow(b);
+  b.oninput = ()=> autoGrow(b);
+  b.onkeydown = ev=>{ if(ev.key==='Enter' && !ev.shiftKey){ ev.preventDefault(); b.blur(); } };
+  b.onblur=async e=>{ pending[d.i]=Object.assign(get(d.i),{basis:e.target.value}); await push(d.i); selectItem(); };
+  const sd=document.getElementById('sevDetail');
+  if(sd){
+    sd.value=c.sev_detail||'';
+    autoGrow(sd);
+    sd.oninput=()=>autoGrow(sd);
+    sd.onkeydown=ev=>{ if(ev.key==='Enter' && !ev.shiftKey){ ev.preventDefault(); sd.blur(); } };
+    sd.onblur=async e=>{ pending[d.i]=Object.assign(get(d.i),{sev_detail:e.target.value}); await push(d.i); selectItem(); };
+  }
+  const cols=document.getElementById('cols');
+  const colsval=document.getElementById('colsval');
+  const orient=document.getElementById('orient');
+  let portrait = false;
+
+  function applyCols(){
+    const key = portrait ? 'cols_portrait' : 'cols_land';
+    const def = portrait ? 14 : 8;
+    const v = localStorage.getItem(key) || def;
+    cols.value = v; colsval.textContent = v;
+    document.documentElement.style.setProperty('--cols', v);
+    orient.textContent = portrait ? '竖屏' : '横屏';
+  }
+  cols.oninput = e=>{
+    const key = portrait ? 'cols_portrait' : 'cols_land';
+    localStorage.setItem(key, e.target.value);
+    colsval.textContent = e.target.value;
+    document.documentElement.style.setProperty('--cols', e.target.value);
+  };
+  cols.onchange = ()=> { cols.blur(); };
+  cols.onmouseup = ()=> setTimeout(()=>cols.blur(), 0);
+
+  // 帧
+  const fs = (await loadFrames(d.rel)).map(x=>x.u?x:{u:x,t:''});
+  if((view[cur]||{}).rel !== d.rel) return;   // 切走了，丢弃这次结果
+  const F=document.getElementById('frames');
+  if(!fs.length){
+    F.innerHTML = '<div style="color:#555;padding:20px;grid-column:1/-1">帧尚未抽出（后台生成中），先看下方缩略图</div>';
+    F.innerHTML += `<figure style="grid-column:1/-1"><img src="${esc2(d.img)}"></figure>`;
+    applyCols();
+    observeBars();
+    F.querySelectorAll('img').forEach(im=>{ if(im.complete) return; im.onload=observeBars; });
+  } else {
+    // 用第一帧判断横竖
+    const probe = new Image();
+    probe.onload = ()=>{ portrait = probe.naturalHeight > probe.naturalWidth; applyCols(); };
+    probe.src = fs[0];
+    window.__ftimes = fs.map(x=>x.t||'');
+    const urls = fs.map(x=>x.u||x);
+    F.innerHTML = urls.map((u,k)=>`<figure data-u="${u}" data-idx="${k}"><span>${String(k+1).padStart(2,'0')} ${window.__ftimes[k]}</span><i class="mk"></i><img src="${u}" loading="lazy"></figure>`).join('');
+
+    applyCols();
+  }
+
+  /* ── 帧级拖选标注 ── */
+  window.__frames = fs;
+  window.__fi = d.i;
+  renderFrameMarks();
+  frameTally(d.i);
+  bindListMode();   // #title 重建了，按钮要重绑
+  if(_extracting) gridTick();   // 抽帧中：选中位置上下各 5 条的网格图预加载
+}
+
+function frameMarks(i){
+  const d = DATA.find(x=>x.i===i);
+  const p = pending[i] || {};
+  return p.frames ?? (d.frames || {});
+}
+function renderFrameMarks(){
+  const i = window.__fi;
+  if(i===undefined) return;
+  const m = frameMarks(i);
+  document.querySelectorAll('#frames figure, #zoomgrid figure').forEach((f,k)=>{
+    const v = m[String(k+1)];
+    f.classList.remove('fbad','fwarn');
+    const mk=f.querySelector('.mk');
+    const _ci = TAX.findIndex(x => x.key === v);
+    if(_ci === 0){ f.classList.add('fbad'); if(mk) mk.textContent = v; }
+    else if(_ci === 1){ f.classList.add('fwarn'); if(mk) mk.textContent = v; }
+    else if(mk) mk.textContent = '';
+  });
+}
+let dragStart = null, dragCat = null, dragMode = null;
+let previewCat = null;
+
+function idxOf(fig){
+  const el = fig.closest('figure');
+  if(!el) return -1;
+  const n = parseInt(el.dataset.idx, 10);
+  return Number.isFinite(n) ? n : -1;
+}
+function setFrame(idx, cat){
+  const i = window.__fi; if(i===undefined) return;
+  if(!Number.isFinite(idx) || idx < 0) return;
+  const d = DATA.find(x=>x.i===i);
+  const cur = pending[i] ? {...pending[i]} : {};
+  const m = Object.assign({}, frameMarks(i));
+  const key = String(idx+1);
+  if(cat===null) delete m[key]; else m[key]=cat;
+  cur.frames = m;
+  cur.cat = cur.cat ?? d.cat;
+  cur.sev = cur.sev ?? (d.sev?d.sev.split(/[、,]/).filter(Boolean):[]);
+  cur.basis = cur.basis ?? d.basis;
+  pending[i] = cur;
+  paintOne(idx);
+  frameTally(i);
+}
+const barObs = new ResizeObserver(entries=>{
+  for(const en of entries){
+    const h = en.contentRect.height;
+    if(h > 1) en.target.style.setProperty('--barh', Math.max(2, h*0.1).toFixed(1) + 'px');
+  }
+});
+function observeBars(){
+  document.querySelectorAll('#frames figure, #zoomgrid figure').forEach(f=>barObs.observe(f));
+}
+
+function paintOne(idx){
+  const m = frameMarks(window.__fi);
+  const v = m[String(idx+1)];
+  document.querySelectorAll('#frames figure, #zoomgrid figure').forEach(el=>{
+    if(parseInt(el.dataset.idx,10) !== idx) return;
+    el.classList.remove('fbad','fwarn');
+    const mk = el.querySelector('.mk');
+    const _ci = TAX.findIndex(x => x.key === v);
+    if(_ci === 0){ el.classList.add('fbad'); if(mk) mk.textContent = v; }
+    else if(_ci === 1){ el.classList.add('fwarn'); if(mk) mk.textContent = v; }
+    else if(mk) mk.textContent = '';
+    else if(mk) mk.textContent='';
+  });
+}
+function startDrag(fig, cat){
+  const idx = idxOf(fig);
+  if(idx<0) return;
+  const m = frameMarks(window.__fi);
+  dragCat = cat;
+  dragStart = idx;
+  dragMode = (m[String(idx+1)] === cat) ? 'remove' : 'add';
+  setFrame(idx, dragMode==='add' ? cat : null);
+}
+function dragTo(fig){
+  if(dragStart===null) return;
+  const idx = idxOf(fig);
+  if(idx<0) return;
+  const lo = Math.min(dragStart, idx), hi = Math.max(dragStart, idx);
+  for(let k=lo;k<=hi;k++) setFrame(k, dragMode==='add' ? dragCat : null);
+}
+function endDrag(){
+  if(dragStart===null) return;
+  dragStart = null; dragCat = null; dragMode = null;
+  const i = window.__fi; if(i!==undefined) push(i);
+}
+
+document.addEventListener('mousedown', e=>{
+  const f = e.target.closest && e.target.closest('#frames figure, #zoomgrid figure');
+  if(!f) return;
+  // 拖选：每个档位配一个修饰键，按住它再左键拖就是那个档位。
+  // 加档位时顺手配个修饰键，就能多出新的拖选组合 —— 不限于两个。
+  if(e.button!==0) return;
+  const cat = dragCatOf(e);
+  if(!cat) return;
+  e.preventDefault(); e.stopPropagation();
+  startDrag(f, cat);
+}, true);
+
+document.addEventListener('mouseover', e=>{
+  if(dragStart===null) return;
+  const f = e.target.closest && e.target.closest('#frames figure, #zoomgrid figure');
+  if(f) dragTo(f);
+});
+
+document.addEventListener('mouseup', e=>{
+  if(dragStart===null) return;
+  e.preventDefault();
+  endDrag();
+}, true);
+
+function frameTally(i){
+  const m = frameMarks(i);
+  const el = document.getElementById('ftally');
+  if(!el) return;
+  const cnt = {};
+  Object.values(m).forEach(v => { if(v) cnt[v] = (cnt[v]||0)+1; });
+  const parts = TAX.filter(c=>cnt[c.key]).map(c=>`${c.key} ${cnt[c.key]}`);
+  el.textContent = `已标：${parts.join(' · ') || '0'} / 共 ${Object.keys(m).length} 帧`;
+}
+document.getElementById('vmark').onclick=async()=>{
+  const d=view[cur]; if(!d) return;
+  pending[d.i]=Object.assign(get(d.i),{cat:CYCLE[get(d.i).cat]});
+  await push(d.i); selectItem(); show();
+};
+// 终审环节的 + / - 快捷键
+document.addEventListener('keydown', ev=>{
+  if(CUR_STAGE !== 'final') return;
+  if(ev.repeat) return;
+  const d = view[cur]; if(!d) return;
+  // 减号是来回切：收起时按它放回，显示时按它收起。
+  // 加号只负责收起，留着给习惯用 + 的人。
+  if(ev.key === '-' || ev.code === 'NumpadSubtract'){
+    ev.preventDefault();
+    if(FIN_HIDDEN[d.rel]) finShowBack(d); else finHide(d);
+  }else if(ev.key === '+' || ev.key === '=' || ev.code === 'NumpadAdd'){
+    ev.preventDefault(); finHide(d);
+  }
+});
+
+function tally(){
+  // 统计按配置的标签走，不再写死四个计数器
+  const cnt = {};
+  TAX.forEach(c => cnt[c.key] = 0);
+  let ch = 0;
+  DATA.forEach(d=>{
+    (get(d.i).tags||[]).forEach(t=>{ cnt[t] = (cnt[t]||0) + 1; });
+    if(changed(d.i)) ch++;
+  });
+  const parts = TAX.map(c => `${c.key} ${cnt[c.key]||0}`);
+  const s1 = document.getElementById('s1');
+  const s2 = document.getElementById('s2');
+  const s3 = document.getElementById('s3');
+  if(s1) s1.textContent = parts.join('  ');
+  if(s2) s2.textContent = '已标 ' + ch;
+  if(s3) s3.textContent = '共 ' + DATA.length;
+}
+// 筛选按钮的事件在 paintFilters() 里绑，按钮是动态生成的
+let zooming = false;
+function toggleZoom(){
+  zooming = !zooming;
+  const L = document.getElementById('zoomlayer');
+  L.classList.toggle('on', zooming);
+  if(zooming) syncZoom();
+}
+function syncZoom(){
+  if(!zooming) return;
+  const d = view[cur]; if(!d) return;
+  const img = document.getElementById('zoombig');
+  const single = window.__single;
+  const zg = document.getElementById('zoomgrid');
+  if(single){ img.style.display='block'; if(zg) zg.style.display='none'; }
+  else {
+    img.style.display='none';
+    if(zg){
+      zg.style.display='grid'; zg.innerHTML = (window.__frames||[]).map((x,k)=>{
+        const u = (x && x.u) ? x.u : x;
+        return `<figure data-idx="${k}" style="position:relative;background:#000;margin:0"><span style="position:absolute;left:0;top:0;background:#000;color:#fff;font-size:11px;padding:0 4px">${String(k+1).padStart(2,'0')}</span><i class="mk"></i><img src="${u}" style="width:100%;display:block"></figure>`;
+      }).join('');
+    }
+  }
+  img.src = single ? single : (d.img || '');
+  img.style.width = window.__zoomFit ? '100%' : 'auto';
+  const L = document.getElementById('zoomlayer');
+  document.getElementById('zoombar').innerHTML =
+    `<b>${d.name}</b><span>${(get(d.i).tags||[]).join(' ')}</span>` +
+    `<span>${single?'单帧':'整组'}</span>` +
+    `<label style="cursor:pointer"><input type="checkbox" id="zfit" ${window.__zoomFit?'checked':''}> 适应宽度</label>` +
+    `<span>列数</span><input type="range" id="zcols" min="4" max="20" value="${localStorage.getItem('zcols')||12}"><span id="zcolsv">${localStorage.getItem('zcols')||12}</span>` +
+    `<span>右 Ctrl 关闭 · 右键返回整组</span>`;
+  const zc = document.getElementById('zcols'), zcv = document.getElementById('zcolsv');
+  if(zc){ zc.oninput = e=>{ localStorage.setItem('zcols', e.target.value); zcv.textContent=e.target.value; applyZoomCols(); };
+           zc.onchange = ()=> zc.blur(); zc.onmouseup = ()=> setTimeout(()=>zc.blur(), 0); }
+  const zf = document.getElementById('zfit');
+  if(zf) zf.onchange = e=>{ window.__zoomFit = e.target.checked; syncZoom(); };
+  applyZoomCols();
+  L.scrollTop = 0; L.scrollLeft = 0;
+}
+function applyZoomCols(){
+  const n = +(localStorage.getItem('zcols')||12);
+  if(window.__single){ document.getElementById('zoombig').style.width = window.__zoomFit?'100%':'auto'; return; }
+  const grid = document.getElementById('zoomgrid');
+  if(grid) grid.style.gridTemplateColumns = `repeat(${n},1fr)`;
+}
+// 全屏播放时：切上一条 / 下一条视频，保持全屏播放
+function stepPlayerItem(delta){
+  const nc = cur + delta;
+  if(nc < 0 || nc >= view.length) return;
+  cur = nc;
+  followCur();
+  show();
+  openPlayer(0, true);
+}
+
+// 改名 / 移动 / 删除之后，重新拉一遍任务数据（名字级整表，图沿用已有）
+async function reloadWork(){
+  await reloadAllMeta();
+  pending = {};
+  await loadSaved();
+  SEL.clear();
+  renderList();
+  if(cur >= view.length) cur = Math.max(0, view.length - 1);
+  if(view[cur]) SEL.add(view[cur].i);
+  selectItem(true);
+  show();
+  updateLoadStats();
+}
+
+function selItemList(){
+  const ids = SEL.size ? [...SEL] : (view[cur] ? [view[cur].i] : []);
+  return ids.map(i => DATA.find(x=>x.i===i)).filter(Boolean);
+}
+
+async function itemRename(){
+  const ds = selItemList();
+  if(ds.length !== 1){ toast('重命名一次只选一条'); return; }
+  const d = ds[0];
+  const nn = prompt('新文件名（含扩展名，磁盘上的原视频一起改名）', d.name);
+  if(!nn || nn === d.name) return;
+  try{
+    const r = await fetch('/api/item/rename',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({rel:d.rel, name:nn})}).then(x=>x.json());
+    if(!r.ok){ toast(r.msg||'改名失败'); return; }
+    toast('已改名：' + r.name);
+    await reloadWork();
+  }catch(e){ toast('改名失败'); }
+}
+
+function itemCut(){
+  const ds = selItemList();
+  if(!ds.length){ toast('先选中条目'); return; }
+  CLIP = ds.map(d=>d.rel);
+  toast('已剪切 ' + CLIP.length + ' 项，点「粘贴」选目标目录');
+}
+
+async function itemPaste(){
+  if(!CLIP.length){ toast('剪贴板是空的，先剪切'); return; }
+  let dest = '';
+  try{
+    const r = await fetch('/api/pickfolder',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(x=>x.json());
+    dest = r.dir || '';
+  }catch(e){}
+  if(!dest) return;
+  try{
+    const r = await fetch('/api/item/move',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({rels:CLIP, dest})}).then(x=>x.json());
+    if(!r.ok){ toast(r.msg||'粘贴失败'); return; }
+    const n = (r.moved||[]).length;
+    const e = (r.errs||[]).length;
+    toast(e ? ('移动 ' + n + ' 项，' + e + ' 项没动：' + r.errs[0].msg) : ('已移动 ' + n + ' 项'));
+    CLIP = [];
+    await reloadWork();
+  }catch(e){ toast('粘贴失败'); }
+}
+
+async function itemDelete(){
+  const ds = selItemList();
+  if(!ds.length){ toast('先选中条目'); return; }
+  if(!confirm('删除选中的 ' + ds.length + ' 项？\n磁盘上的原视频也会一起删掉，不能恢复。')) return;
+  try{ closePlayer(); }catch(e){}       // 播放器开着会占住文件，删不掉
+  try{
+    const r = await fetch('/api/item/delete',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({rels: ds.map(d=>d.rel)})}).then(x=>x.json());
+    if(!r.ok){ toast(r.msg||'删除失败'); return; }
+    const _e = (r.errs||[]).length;
+    toast(_e ? ('已删 ' + r.n + ' 项，' + _e + ' 项没删：' + (r.errs[0].msg||'')) : ('已删除 ' + r.n + ' 项'), _e ? 3200 : 1600);
+    await reloadWork();
+  }catch(e){ toast('删除失败'); }
+}
+
+document.addEventListener('keydown',e=>{
+  // 输入区一律不拦：input、textarea、还有 contenteditable 的密码框。
+  // 密码框是 DIV，只判 tagName 会漏掉 —— 数字和方向键都会被当成页面热键吞掉。
+  const t = e.target;
+  if(t && (t.tagName==='INPUT' || t.tagName==='TEXTAREA' || t.isContentEditable)) return;
+  // 全屏播放时方向键归播放器：左右 = 快退/快进 5 秒；上下 = 切上一条/下一条视频，保持全屏播放。
+  if(document.fullscreenElement || document.webkitFullscreenElement){
+    const _P = document.getElementById('player');
+    if(_P && _P.classList.contains('on')){
+      if(e.key === 'ArrowLeft'){ e.preventDefault(); seekBy(-5); return; }
+      if(e.key === 'ArrowRight'){ e.preventDefault(); seekBy(5); return; }
+      if(e.key === 'ArrowUp'){ e.preventDefault(); if(!e.repeat) stepPlayerItem(-1); return; }
+      if(e.key === 'ArrowDown'){ e.preventDefault(); if(!e.repeat) stepPlayerItem(1); return; }
+    }
+  }
+  // 按住档位键会连发 keydown，把「预览→再按一下才写」压成自动挡：
+  // 预览→写入→下一条→预览→写入，几十条档位全被改一圈。
+  // 但方向键按住连翻是正常用法（想快速翻回看过的地方），不能一起禁。
+  // 所以只拦档位键的连发，下面 hitKey(KEYS.next/prev) 那条路照常。
+  // 改档是异步的（要写盘、要重画），但 keydown 是同步连发的。
+  // 不加锁时快速点按会并发：第二下进 await push() 期间 previewCat 还是老值，
+  // 第三下进来又判定「匹配」，同一条被写两遍，后面那条就永远轮不到。
+  // 表现就是「快速点了几十下，中间一批档位根本没动」。
+  // ── 标签键：排队执行，不丢按键 ──
+  // 一次 /api/tags/toggle 没回来之前，后面的按键不丢（原来 window.__acting 直接 return，
+  // 手快连按会被吞掉）。按下时把目标条目（SEL / 当前条）快照下来，按顺序逐条发。
+  // 打标成功后：filter='all' 只原位重画那几条的徽章（不重建整张 4 万行的列表），
+  // 其它筛选（已打标 / 某标签）成员会变，才走 renderList。
+  if(!window.__tagQ) window.__tagQ = [];
+  const _tagOne = async (job)=>{
+    const rels = job.ids.map(i => (DATA.find(x=>x.i===i)||{}).rel).filter(Boolean);
+    if(!rels.length) return;
+    const r = await fetch('/api/tags/toggle',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({rels, tag:job.k})}).then(x=>x.json()).catch(()=>({ok:false,msg:'网络错误'}));
+    if(!r.ok){ toast(r.msg||'写不进去'); return; }
+    rels.forEach(rel=>{
+      const d = DATA.find(x=>x.rel===rel);
+      if(d && r.tags && r.tags[rel] !== undefined) d.tags = r.tags[rel];
+    });
+    if(filter === 'all'){
+      rels.forEach(rel=>{
+        const d = DATA.find(x=>x.rel===rel);
+        if(d) updateBadge(d.i);
+      });
+    } else {
+      renderList();
+      if(cur >= view.length) cur = Math.max(0, view.length-1);
+    }
+    await show(); syncZoom();
+  };
+  const _tagFlush = async ()=>{
+    if(window.__tagBusy) return;
+    window.__tagBusy = true;
+    try{
+      while(window.__tagQ.length){
+        const job = window.__tagQ.shift();
+        await _tagOne(job);
+      }
+    } finally {
+      window.__tagBusy = false;
+    }
+  };
+  const act = (k)=>{
+    const ids = (SEL.size ? [...SEL] : (view[cur] ? [view[cur].i] : [])).slice(0, 400);
+    if(!ids.length) return;
+    window.__tagQ.push({k, ids});
+    _tagFlush();
+  };
+  // 右 Ctrl：放大切换
+  if(hitKey(e, KEYS.zoom)){
+    e.preventDefault();
+    if(zooming){ zooming=false; document.getElementById('zoomlayer').classList.remove('on'); }
+    else { window.__single=null; zooming=true; document.getElementById('zoomlayer').classList.add('on'); syncZoom(); }
+    return;
+  }
+  // 档位热键全部从配置读，用户在「分类与键位」里改了就跟着变。
+  // 以 Numpad 开头的是 e.code，其余按 e.key 比。
+  const _hk = hotkeyOf(e);
+  if(_hk){
+    e.preventDefault();
+    if(e.repeat) return;      // 档位键按住不连发
+    act(_hk);
+    return;
+  }
+  // 方向键。按住就是普通连翻，唯一区别：
+  // 当前这条还没看过时，按住翻不动 —— 被挡在门口，得先看它。
+  // 看过的那一串可以按住一路趟过去，回到你之前停下的地方。
+  const viewedAt = n => {
+    const dd = view[n];
+    return !!(dd && touchedAt(dd));
+  };
+  if(hitKey(e, KEYS.next)){
+    e.preventDefault();
+    if(document.getElementById('player').classList.contains('on')) closePlayer();
+    if(e.repeat && !window.__repeatAllowed) return;
+    if(cur < view.length - 1){ cur++; followCur(); show().then(syncZoom); }
+  }
+  else if(hitKey(e, KEYS.prev)){
+    e.preventDefault();
+    if(document.getElementById('player').classList.contains('on')) closePlayer();
+    if(e.repeat && !window.__repeatAllowed) return;
+    if(cur > 0){ cur--; followCur(); show().then(syncZoom); }
+  }
+
+
+});
+// 拖拽左栏
+(function(){
+  const dg=document.getElementById('drag'), li=document.getElementById('list');
+  let on=false;
+  dg.onmousedown=e=>{on=true;document.body.style.cursor='col-resize';e.preventDefault();};
+  window.onmousemove=e=>{ if(!on)return; const w=Math.max(160,Math.min(600,e.clientX)); document.documentElement.style.setProperty('--listw',w+'px'); localStorage.setItem('listw',w); };
+  window.onmouseup=()=>{on=false;document.body.style.cursor='';};
+  const w=localStorage.getItem('listw'); if(w) document.documentElement.style.setProperty('--listw',w+'px');
+})();
+let savedCols = null;
+function curCols(){
+  return parseInt(getComputedStyle(document.documentElement).getPropertyValue('--cols')) || 8;
+}
+function setCols(n){
+  document.documentElement.style.setProperty('--cols', n);
+  const cv=document.getElementById('colsval');
+  if(cv) cv.textContent = n;
+}
+function parseT(t){
+  if(!t) return 0;
+  const a = String(t).split(':').map(Number);
+  return a.length===2 ? a[0]*60+a[1] : a[0]||0;
+}
+function seekBy(d){
+  const V=document.getElementById('vid');
+  if(!V || !V.duration) return;
+  V.currentTime = Math.max(0, Math.min(V.duration, V.currentTime + d));
+}
+(function(){
+  document.querySelectorAll('#pctl button').forEach(b=>{
+    let timer=null;
+    const d = parseFloat(b.dataset.d);
+    const start = ()=>{ seekBy(d); clearInterval(timer); timer=setInterval(()=>seekBy(d), 220); };
+    const stop = ()=>{ clearInterval(timer); timer=null; };
+    b.addEventListener('mousedown', e=>{ e.preventDefault(); start(); });
+    b.addEventListener('mouseup', stop);
+    b.addEventListener('mouseleave', stop);
+    window.addEventListener('mouseup', stop);
+  });
+})();
+function openPlayer(sec, forceOpen){
+  const d = view[cur]; if(!d) return;
+  const P = document.getElementById('player');
+  if(P.classList.contains('on') && !forceOpen){ closePlayer(); return; }
+  const D = document.getElementById('pdrag');
+  const V = document.getElementById('vid');
+  if(!P.classList.contains('on')) savedCols = curCols();
+  P.classList.add('on'); D.classList.add('on');
+  const newSrc = '/video?p=' + encodeURIComponent(d.orig);
+  const _want = sec || 0;
+  window.__playerSec = _want;   // 浏览器播不了时，交给系统播放器按这个时间打开
+  if(V.dataset.cur !== d.orig){
+    V.dataset.cur = d.orig;
+    V.src = newSrc;
+    // 换了源，元数据还没到，现在设 currentTime 会被浏览器忽略。
+    // 等 loadedmetadata 再跳，跳完把监听摘掉。
+    const _onMeta = ()=>{
+      V.removeEventListener('loadedmetadata', _onMeta);
+      try{ V.currentTime = _want; }catch(e){}
+      V.play().catch(()=>{});
+    };
+    V.addEventListener('loadedmetadata', _onMeta);
+  }else{
+    // 同一个源，直接跳
+    try{ V.currentTime = _want; }catch(e){}
+    V.play().catch(()=>{});
+  }
+  const w = localStorage.getItem('pwidth') || '62.5';
+  P.style.flexBasis = w + '%';
+  setCols(3);
+  setTimeout(()=>{ if(window.__barObsRefresh) window.__barObsRefresh(); }, 200);
+}
+document.getElementById('vid').addEventListener('error', ()=>{
+  const V = document.getElementById('vid');
+  const d = view[cur];
+  if(!V.dataset.cur || !d) return;
+  const _orig = d.orig;
+  const _sec = window.__playerSec || 0;
+  closePlayer();
+  fetch('/open?p=' + encodeURIComponent(_orig) + '&t=' + encodeURIComponent(_sec)).then(r=>r.json()).then(r=>{
+    if(r && r.ok===false) toast(r.msg || '打不开', 2400);
+    else if(r && r.seek === false) toast('已用系统播放器打开（默认播放器不支持跳到指定时间）', 2600);
+    else toast('浏览器播不了这个格式 → 已用系统播放器从该帧时间打开', 2400);
+  }).catch(()=>{ toast('浏览器播不了这个格式', 2400); });
+});
+function closePlayer(){
+  const P = document.getElementById('player');
+  const D = document.getElementById('pdrag');
+  const V = document.getElementById('vid');
+  // 视频全屏时直接关播放器，浏览器那层全屏遮罩还在 —— 页面上会留一层
+  // 挡鼠标的东西，点什么都点不到。关之前先把全屏退掉。
+  try{
+    if(document.fullscreenElement) document.exitFullscreen().catch(()=>{});
+    else if(document.webkitFullscreenElement) document.webkitExitFullscreen();
+  }catch(e){}
+  P.classList.remove('on'); D.classList.remove('on');
+  V.pause(); V.removeAttribute('src'); V.load(); V.dataset.cur='';
+  if(savedCols) setCols(savedCols);
+  savedCols = null;
+  setTimeout(()=>{ if(window.__barObsRefresh) window.__barObsRefresh(); }, 200);
+}
+document.getElementById('pclose').onclick = closePlayer;
+// 浏览器原生的「退出全屏」也可能把 fullscreenElement 清掉而不走 closePlayer，
+// 这时候把播放器收起，别留一个空全屏。
+document.addEventListener('fullscreenchange', ()=>{
+  if(!document.fullscreenElement && document.getElementById('player').classList.contains('on')){
+    // 只在确实刚退出全屏时才收；用户主动关播放器走 closePlayer 那条
+    if(window.__wasFullscreen){ window.__wasFullscreen = false; }
+  } else if(document.fullscreenElement){
+    window.__wasFullscreen = true;
+    _fsFocusVid();
+  }
+});
+// 全屏后焦点落在浏览器原生的全屏按钮上：方向键会被它吃掉（按钮把焦点当左右键串）。
+// 进全屏时把焦点挪到视频本体，并在捕获阶段先处理方向键（抢在 UA 控件前面）。
+function _fsFocusVid(){
+  const V = document.getElementById('vid');
+  if(!V) return;
+  try{ V.setAttribute('tabindex','-1'); V.focus({preventScroll:true}); }catch(e){}
+}
+document.addEventListener('keydown', e=>{
+  if(!(document.fullscreenElement || document.webkitFullscreenElement)) return;
+  const _P = document.getElementById('player');
+  if(!_P || !_P.classList.contains('on')) return;
+  const t = e.target;
+  if(t && (t.tagName==='INPUT' || t.tagName==='TEXTAREA' || t.isContentEditable)) return;
+  const k = e.key;
+  if(k === 'ArrowLeft' || k === 'ArrowRight'){
+    e.preventDefault(); e.stopPropagation(); seekBy(k === 'ArrowLeft' ? -5 : 5); return;
+  }
+  if(k === 'ArrowUp' || k === 'ArrowDown'){
+    e.preventDefault(); e.stopPropagation();
+    if(!e.repeat) stepPlayerItem(k === 'ArrowUp' ? -1 : 1);
+    return;
+  }
+}, true);
+// 拖拽播放器宽度
+(function(){
+  const dg=document.getElementById('pdrag'), P=document.getElementById('player');
+  let on=false;
+  dg.onmousedown=e=>{on=true;document.body.style.cursor='col-resize';e.preventDefault();};
+  window.addEventListener('mousemove',e=>{
+    if(!on) return;
+    const view=document.getElementById('view').getBoundingClientRect();
+    let pct=(e.clientX-view.left)/view.width*100;
+    pct=Math.max(25,Math.min(85,pct));
+    P.style.flexBasis=pct+'%';
+    localStorage.setItem('pwidth',pct.toFixed(0));
+  });
+  window.addEventListener('mouseup',()=>{on=false;document.body.style.cursor='';});
+})();
+// 中键：打开播放器并跳转
+document.addEventListener('mousedown', e=>{
+  if(e.button===1) e.preventDefault();
+}, true);
+document.addEventListener('auxclick', e=>{
+  if(e.button!==1) return;
+  const P = document.getElementById('player');
+  const opened = P && P.classList.contains('on');
+  // 播放器开着：中键点播放器任意位置 -> 关闭
+  if(opened && P.contains(e.target)){ e.preventDefault(); closePlayer(); return; }
+  const f = e.target.closest && e.target.closest('#frames figure, #zoomgrid figure');
+  if(!f) return;
+  e.preventDefault();
+  const idx = parseInt(f.dataset.idx,10);
+  const t = (window.__ftimes||[])[idx] || '';
+  openPlayer(parseT(t), true);
+}, true);
+function autoGrow(el){
+  el.style.height = 'auto';
+  el.style.height = Math.min(130, el.scrollHeight) + 'px';
+}
+// 路径塞进内联 onclick 的 JS 字符串里：encodeURIComponent 不转义单引号，
+// 文件名里有 '（Daddy's ...）时 onclick 直接语法错，点了没反应。%27 也安全。
+function encQ(s){ return encodeURIComponent(s||'').replace(/'/g,'%27'); }
+// 秒 → m:ss / h:mm:ss
+function fmtDur(sec){
+  sec = Math.max(0, Math.round(sec||0));
+  const hh = Math.floor(sec/3600), mm = Math.floor((sec%3600)/60), ss = sec%60;
+  return (hh ? hh + ':' + String(mm).padStart(2,'0') : String(mm)) + ':' + String(ss).padStart(2,'0');
+}
+// ▶ 原文件 / 📁 目录：调 /open；服务端返回 {ok:false,msg} 时弹出来，不再静默没反应
+function openPath(enc){
+  fetch('/open?p=' + enc).then(r=>{
+    if(r.status === 204) return null;
+    return r.json().catch(()=>null);
+  }).then(j=>{
+    if(j && j.ok === false) toast(j.msg || '打不开', 2400);
+  }).catch(()=>toast('打不开', 2400));
+}
+function toast(t,ms){const el=document.getElementById('toast');el.textContent=t;el.classList.add('on');clearTimeout(window.__toastT);window.__toastT=setTimeout(()=>el.classList.remove('on'),ms||1600);}
+document.getElementById('save').onclick=async()=>{
+  // 全量同步一次，再打开 Excel（表格由后台自动维护）。
+  // 注意：档位/依据只能走 /api/stage/write（那条路查身份），
+  // /api/update 是不查身份的 —— 整条推过去会把「没选身份时的改动」偷偷落盘。
+  const ids = Object.keys(pending).map(Number);
+  for(const i of ids){
+    const c = get(i);
+    const d = DATA.find(x => x.i === i);
+    if(!d) continue;
+    // 帧标记不带身份，先推
+    try{
+      await fetch('/api/update',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({rel:d.rel, frames:c.frames||{}})});
+    }catch(e){}
+    // 档位：只有能写的才推，且走 stage/write
+    const gate = canWriteHere(i);
+    if(!gate.ok) continue;
+    if(!VALID_CAT().includes(c.cat)) continue;
+    try{
+      await fetch('/api/stage/write',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({rel:d.rel, stage:CUR_STAGE, who:whoForStage(),
+          cat:c.cat, sev:c.sev.join('、'), basis:c.basis})});
+    }catch(e){}
+  }
+  // 导出当前任务的 Excel，路径由后端决定
+  try{
+    const r = await (await fetch('/api/export')).json();
+    if(r && r.path){ await fetch('/open?p=' + encodeURIComponent(r.path)); }
+    else { alert('导出完成，但没拿到路径'); }
+  }catch(e){ alert('导出失败：' + (e && e.message || e)); }
+  toast('已同步 ' + ids.length + ' 项，正在打开表格');
+};
+// AUTOSYNC: 每 20 秒把内存改动同步到服务，防止关浏览器丢数据
+let syncing = false;
+async function autoSync(){
+  if(syncing) return;
+  const ids = Object.keys(pending).map(Number);
+  if(!ids.length) return;
+  syncing = true;
+  let n = 0;
+  for(const i of ids){
+    const c = get(i);
+    if(!VALID_CAT().includes(c.cat)) continue;
+    // 只同步帧标记。档位/依据必须走 /api/stage/write ——
+    // 那条路会查身份，/api/update 不查。整条推过去等于给「没选身份也能改档」
+    // 开后门：界面上弹了「先选身份」，20 秒后照样被写进服务端。
+    if(!c.frames || !Object.keys(c.frames).length) continue;
+    try{
+      const r = await fetch('/api/update',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({i:i, frames:c.frames})});
+      if(r.ok) n++;
+    }catch(e){}
+  }
+  syncing = false;
+  if(n) console.log('autoSync: 帧标记', n);
+}
+setInterval(autoSync, 20000);
+window.addEventListener('beforeunload', ()=>{ autoSync(); });
+
+// ── 边抽边看 + 页头统计 ──
+// 每 2.5 秒问一次轻量计数（/api/workcounts）：抽帧进度、可载入总数、ready_seq；
+// 新抽好的条目用 /api/workdelta 增量插入（不带图），抽帧结束/总数变化才重拉名字级整表。
+let _liveBusy = false;
+async function liveTick(){
+  if(_liveBusy) return;
+  _liveBusy = true;
+  try{
+    const wc = await (await fetch('/api/workcounts')).json();
+    EXTRACT_REMAIN = wc.extract_running ? Math.max(0, (wc.extract_total || 0) - (wc.extract_done || 0)) : 0;
+    _extracting = !!wc.extract_running;
+    const total = (typeof wc.total === 'number') ? wc.total : TOTAL_COUNT;
+    if(typeof wc.ready_seq === 'number'){
+      if(_readySeq < 0){
+        _readySeq = wc.ready_seq;
+      } else if(wc.ready_seq !== _readySeq){
+        try{
+          const dj = await (await fetch('/api/workdelta?since=' + _readySeq)).json();
+          _readySeq = (typeof dj.seq === 'number') ? dj.seq : wc.ready_seq;
+          if(Array.isArray(dj.rows) && dj.rows.length){
+            _mergeRows(dj.rows);
+            _rerenderKeep();
+          }
+        }catch(e){}
+      }
+    }
+    if(_wasExtracting && !wc.extract_running){
+      await reloadAllMeta();
+      _readySeq = (typeof wc.ready_seq === 'number') ? wc.ready_seq : _readySeq;
+    }
+    _wasExtracting = !!wc.extract_running;
+    if(total !== TOTAL_COUNT && total !== DATA.length){
+      await reloadAllMeta();
+    }
+    TOTAL_COUNT = total;
+    if(wc.extract_running) gridTick();
+    maybeInitGrids();
+    updateLoadStats();
+  }catch(e){}
+  finally{ _liveBusy = false; }
+}
+setInterval(liveTick, 2500);
+setInterval(()=>{ coverTick(); }, 600);
+// 滚动时立刻按位置优先补缩略图（节流）
+let _scrT = null;
+document.getElementById('list').addEventListener('scroll', function(){
+  if(_scrT) return;
+  _scrT = setTimeout(()=>{ _scrT = null; coverTick(); }, 180);
+});
+
+// 先按 URL 里的 task 切任务，再加载数据
+(async ()=>{
+  const tp = new URLSearchParams(location.search).get('task');
+  if(tp){
+    try{
+      const r = await fetch('/api/task/load?name=' + encodeURIComponent(tp));
+      console.log('切到任务', tp, await r.json());
+    }catch(e){ console.error('切任务失败', e); }
+  }
+  // 分类配置必须先到位 —— loadSaved 要用 TAX 判断档位是否合法，
+  // TAX 还是空数组时所有 cat 都会被丢掉，pending 全空。
+  try{
+    const cf = await (await fetch('/api/config')).json();
+    window.__cfgtax = cf.taxonomy || null;
+  }catch(e){ window.__cfgtax = null; }
+  loadTax();
+
+  // 第一步：优先把全部无图目录（只有名字）拉回来 —— 不生成任何图，极快；页面立刻有完整列表
+  try{
+    const j = await fetchWork(0, 200000, false, false);
+    DATA = j.rows || []; TOTAL_COUNT = (j.total != null) ? j.total : DATA.length;
+    console.log('载入项目', DATA.length, '/ 共', TOTAL_COUNT, '条');
+  }catch(e){ console.error('载入项目失败', e); DATA = []; }
+  updateLoadStats();
+  await loadSaved();
+  // 环节条必须在 DATA 到位之后再绑 ——
+  // modelFirstTask() 读的是 DATA[0].model_first，
+  // DATA 还是空数组时会判成「不是模型初筛」，三个环节按钮就冒出来了。
+  await loadStaff();
+  bindSbar();
+  checkVols();
+  renderList();
+  if(view[0]) SEL.add(view[0].i);
+  show();
+  bindListMode();          // 必须在 show() 之后：#title 是 show() 建出来的
+  // 纯人工任务进页面先定视角：
+  //   已定稿 → 先问只看记录还是继续改
+  //   没定稿 → 走登录
+  if(!modelFirstTask()){
+    try{
+      const ts = await (await fetch('/api/tasks')).json();
+      TASK_META = ts.find(x => x.name === (new URLSearchParams(location.search).get('task') ||
+                                          (typeof C !== 'undefined' && C.lastTask) || '')) || {};
+    }catch(e){ TASK_META = {}; }
+    if(TASK_META.finalized){
+      const mode = await pickViewMode();
+      if(mode === 'view'){
+        RO_MODE = true;
+        paintWho(); renderList(); show();
+      }else{
+        const ok = await askFinalUnlock();     // 两个终审人各验一次
+        if(!ok){ RO_MODE = true; paintWho(); renderList(); show(); return; }
+        await fetch('/api/task/unfinalize', {method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({who: (FINAL_WHO || []).join(' + ')})});
+        TASK_META.finalized = 0;
+        toast('已解锁，改完终审要重做');
+      }
+    }else{
+      showAuth();
+    }
+  }
+  autoSync();
+  liveTick();
+  loadTiers();
+})();
+</script><script>
+document.getElementById('btnBack').onclick = ()=>{ location.href='/'; };
+(function(){
+  const lo = document.getElementById('btnLogout');
+  if(lo) lo.onclick = ()=>{
+    if(!CUR_WHO){ toast('现在是未登录状态'); return; }
+    if(!confirm('下号？当前账号会退出，作过的记录不受影响。')) return;
+    logout();
+  };
+  const wh = document.getElementById('btnWho');
+  if(wh) wh.onclick = ()=>{
+    // 已登录时点「切换」→ 直接下号回登录页，让人登自己的号
+    if(CUR_WHO){ CUR_WHO = ''; }
+    AUTH_MODE = 'login';
+    showAuth();
+  };
+})();
+
+
+</script>
+</body></html>

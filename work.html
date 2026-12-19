@@ -1,0 +1,478 @@
+<!DOCTYPE html><html lang="zh"><head><meta charset="utf-8">
+<title>带视觉速览的硬盘视频勘探分类器</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{height:100vh;display:flex;flex-direction:column;background:#111;color:#ddd;font:13px/1.35 "Microsoft YaHei",sans-serif;overflow:hidden}
+header{flex:0 0 auto;background:#1a1a1a;padding:5px 10px;border-bottom:1px solid #2c2c2c;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+h1{font-size:13px;font-weight:600;margin-right:6px;color:#eee}
+button{background:#262626;color:#bbb;border:1px solid #333;padding:3px 10px;border-radius:3px;cursor:pointer;font-size:12px}
+button:hover{background:#333}
+button.on{background:#3b6ea5;color:#fff;border-color:#3b6ea5}
+button.go{background:#2e5d33;color:#cfe8d0;border-color:#2e5d33}
+input[type=text]{background:#141414;border:1px solid #333;color:#ddd;padding:3px 7px;border-radius:3px;font-size:12px;font-family:inherit}
+.stat{margin-left:auto;color:#888;font-size:12px;display:flex;gap:12px}
+main{flex:1 1 auto;display:flex;min-height:0}
+#list{flex:0 0 260px;overflow-y:auto;border-right:1px solid #2c2c2c}
+.item{display:flex;gap:6px;padding:3px 6px;border-bottom:1px solid #1e1e1e;cursor:pointer;align-items:center}
+.item:hover{background:#1c1c1c}
+.item.sel{background:#22303f;border-left:3px solid #3b6ea5;padding-left:3px}
+.item .txt{min-width:0;flex:1}
+.item .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
+.item .pj{color:#666;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badge{font-size:10px;padding:1px 5px;border-radius:2px}
+.bad{background:#c0392b;color:#fff}.warn{background:#d4a017;color:#111}.ok{background:#2e7d32;color:#fff}.pend{background:#4a9eff;color:#000}
+.chg{color:#e67e22;font-size:10px}
+#view{flex:1 1 auto;display:flex;flex-direction:column;min-width:0}
+#stage{flex:1 1 auto;display:flex;min-height:0}
+#vmark{flex:0 0 60px;display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;text-orientation:upright;letter-spacing:.28em;font-size:26px;font-weight:700;color:#fff;user-select:none;cursor:pointer;background:#222}
+#vmark.bad{background:#c0392b}#vmark.warn{background:#d4a017;color:#111}#vmark.ok{background:#2e7d32}#vmark.pend{background:#4a9eff;color:#000}
+#gridwrap{flex:1 1 auto;min-height:0;overflow-y:auto;background:#0a0a0a}
+#frames{display:grid;grid-template-columns:repeat(var(--cols,8),1fr);gap:3px;padding:4px;align-content:start}
+#frames figure{position:relative;background:#000;cursor:crosshair;margin:0}
+#frames figure.fbad{box-shadow:inset 0 0 0 4px #c0392b}
+#frames figure.fwarn{box-shadow:inset 0 0 0 4px #d4a017}
+#frames figure.fbad::before,#frames figure.fwarn::before{content:'';position:absolute;left:0;right:0;top:0;height:var(--barh,6px);z-index:1}
+#frames figure.fbad::before{background:#c0392b}
+#frames figure.fwarn::before{background:#d4a017}
+#frames img{width:100%;display:block;user-select:none;pointer-events:none}
+#frames span{position:absolute;left:0;top:0;background:#000;color:#fff;font-size:11px;padding:0 4px;line-height:16px;pointer-events:none;z-index:5}
+#frames .mk{position:absolute;right:0;top:0;font-size:11px;padding:1px 6px;display:none;font-weight:700;pointer-events:none;z-index:6}
+#frames figure.fbad .mk{display:block;background:#c0392b;color:#fff}
+#frames figure.fwarn .mk{display:block;background:#d4a017;color:#111}
+#panel{flex:0 0 auto;background:#1a1a1a;border-top:1px solid #2c2c2c;padding:4px 10px}
+#title{font-size:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#title a{color:#5b9bd5;text-decoration:none;font-size:11px}
+.chk{display:flex;gap:10px;font-size:11px;color:#999;flex-wrap:wrap}
+.chk label{display:flex;gap:3px;align-items:center;cursor:pointer}
+#basis{flex:1;min-width:120px;background:#141414;border:1px solid #333;color:#ccc;font-size:11px;padding:3px 6px;border-radius:3px;font-family:inherit;resize:none;overflow:hidden;line-height:1.45;max-height:130px}
+.hint{color:#555;font-size:10px;white-space:nowrap}
+#toast{position:fixed;right:14px;bottom:14px;background:#2e5d33;color:#fff;padding:7px 13px;border-radius:4px;opacity:0;transition:.25s;font-size:12px;z-index:99}
+#toast.on{opacity:1}
+#mask{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;z-index:80}
+#mask.on{display:flex}
+#mbox{background:#1c1c1c;padding:24px 28px;border-radius:6px;min-width:320px;text-align:center}
+#mask img{max-width:90vw;max-height:85vh}
+.nodata{color:#555;padding:30px;grid-column:1/-1;text-align:center}
+#treeMask{position:fixed;inset:0;background:rgba(0,0,0,.8);display:none;align-items:center;justify-content:center;z-index:90}
+#treeMask.on{display:flex}
+#treeBox{background:#1c1c1c;border:1px solid #333;border-radius:6px;width:640px;height:70vh;display:flex;flex-direction:column}
+#treeHead{padding:10px 14px;border-bottom:1px solid #2c2c2c;display:flex;gap:8px;align-items:center}
+#treeBody{flex:1;overflow:auto;padding:6px 10px;font-size:12px}
+#treeFoot{padding:10px 14px;border-top:1px solid #2c2c2c;display:flex;gap:8px;align-items:center}
+#pickedList{flex:1;color:#8ab;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tnode{padding:3px 0}
+.tnode label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.tnode .exp{width:14px;text-align:center;color:#666;cursor:pointer;user-select:none}
+.tnode .cnt{color:#555;font-size:10px}
+.tchildren{margin-left:18px;border-left:1px solid #262626;padding-left:6px}
+</style></head><body oncontextmenu="return false">
+<header style="flex-direction:column;align-items:stretch;gap:0;padding:0">
+  <div style="display:flex;gap:6px;align-items:center;padding:5px 10px;border-bottom:1px solid #262626">
+    <h1>带视觉速览的硬盘视频勘探分类器</h1>
+    <span id="taskName" style="color:#9cf;font-size:12px;padding:3px 8px;background:#141414;border:1px solid #333;border-radius:3px"></span>
+    <button id="btnBack" style="padding:2px 9px" title="返回任务管理">← 任务</button>
+    <button class="on" data-f="all">全部</button>
+    <button data-f="淫秽">淫秽</button>
+    <button data-f="色情">色情</button>
+    <button data-f="排除">排除</button>
+    <button data-f="待定">待定</button>
+    <span class="stat"><span id="s1"></span><span id="s2"></span></span>
+  </div>
+  <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:5px 10px;background:#161616;border-bottom:1px solid #2c2c2c">
+    <span style="color:#777;font-size:11px">扫描范围</span>
+    <span id="scopeList" style="display:flex;gap:5px;flex-wrap:wrap"></span>
+    <button id="btnPick" style="padding:2px 9px">+ 添加目录</button>
+    <button class="go" id="btnScan" style="padding:2px 10px">开始扫描</button>
+    <button id="btnExtract" style="padding:2px 10px">抽帧</button>
+    <button id="btnExport" style="padding:2px 10px">导出 Excel</button>
+  </div>
+</header>
+<main>
+  <div id="list"></div>
+  <div id="view">
+    <div id="stage">
+      <div id="vmark" title="点击切换分类"></div>
+      <div id="gridwrap"><div id="frames"></div></div>
+    </div>
+    <div id="panel">
+      <div id="title"></div>
+      <div class="row" id="chkbox"></div>
+      <div class="row" id="basrow"></div>
+    </div>
+  </div>
+</main>
+<div id="toast"></div>
+<div id="mask"><div id="mbox"></div></div>
+<div id="treeMask">
+  <div id="treeBox">
+    <div id="treeHead">
+      <b>选择扫描目录</b>
+      <select id="treeDrive" style="background:#141414;border:1px solid #333;color:#ddd;padding:3px;border-radius:3px"></select>
+      <span style="color:#666;font-size:11px">勾选多个目录可合并扫描</span>
+    </div>
+    <div id="treeBody"></div>
+    <div id="treeFoot">
+      <span id="pickedList">未选择</span>
+      <button id="treeClear">清空</button>
+      <button id="treeCancel">取消</button>
+      <button class="go" id="treeOk">确定扫描</button>
+    </div>
+  </div>
+</div>
+<script>
+let ITEMS = [], STATE = {}, CFG = null;
+let cur = 0, filter = 'all', previewCat = null, view = [];
+
+const $ = id => document.getElementById(id);
+function toast(t){ const e=$('toast'); e.textContent=t; e.classList.add('on'); setTimeout(()=>e.classList.remove('on'), 1800); }
+function css(c){ return c==='淫秽'?'bad':c==='色情'?'warn':c==='排除'?'ok':c==='待定'?'pend':''; }
+function catColor(c){
+  const t = CFG && CFG.taxonomy ? CFG.taxonomy.categories.find(x=>x.key===c) : null;
+  return t ? t.color : '#666';
+}
+function rec(rel){ return STATE[rel] || {}; }
+function curItem(){ return view[cur]; }
+
+async function loadTaskList(){
+  const ts = await (await fetch('/api/tasks')).json();
+  const sel = $('taskName');
+  if(!ts.length){ sel.innerHTML = '<option value="">（无任务）</option>'; return; }
+  sel.innerHTML = ts.map(t=>`<option value="${t.name}">${t.name}（${t.mode} ${t.done}/${t.count}）</option>`).join('');
+}
+async function boot(){
+  CFG = await (await fetch('/api/config')).json();
+  await loadTaskList();
+  const taskParam = new URLSearchParams(location.search).get('task');
+  if(taskParam){
+    await fetch('/api/task/load?name='+encodeURIComponent(taskParam));
+    ITEMS = await (await fetch('/api/items')).json();
+    STATE = await (await fetch('/api/state')).json();
+    
+  }
+  ITEMS = await (await fetch('/api/items')).json();
+  STATE = await (await fetch('/api/state')).json();
+  if(CFG.scan_dirs && CFG.scan_dirs.length){ picked = new Set(CFG.scan_dirs); }
+  else if(CFG.scan_dir){ picked = new Set([CFG.scan_dir]); }
+  renderScope();
+  renderList();
+  if(view.length){ show(); }
+  else {
+    $('frames').innerHTML = '<div class="nodata">左侧还没有素材。<br>点上方的「浏览…」选目录，然后点「扫描」。</div>';
+    $('vmark').textContent = '未判';
+  }
+}
+
+function renderList(){
+  view = ITEMS.filter(it=>{
+    const c = rec(it.rel).cat;
+    if(filter==='all') return true;
+    return c === filter;
+  });
+  const L = $('list');
+  if(!view.length){
+    L.innerHTML = '<div style="padding:20px;color:#555;font-size:12px">没有素材。先在上方填素材目录，点「扫描」。</div>';
+    tally(); return;
+  }
+  L.innerHTML = view.map((it,k)=>{
+    const st = rec(it.rel), c = st.cat || '';
+    return `<div class="item ${k===cur?'sel':''}" data-k="${k}">
+      <div class="txt"><div class="nm">${it.name}</div><div class="pj">${it.proj} · ${it.mb}MB</div></div>
+      ${c?'<span class="badge '+css(c)+'">'+c+'</span>':''}
+      ${(c||st.basis)?'<span class="chg">●</span>':''}
+    </div>`;
+  }).join('');
+  L.querySelectorAll('.item').forEach(el=>el.onclick=()=>{ cur=+el.dataset.k; renderList(); show(); });
+  const sel = L.querySelector('.item.sel');
+  if(sel){ const lr=L.getBoundingClientRect(), er=sel.getBoundingClientRect(); L.scrollTop += (er.top+er.height/2) - (lr.top+lr.height/2); }
+  tally();
+}
+
+function tally(){
+  let a=0,b=0,c=0,d=0;
+  ITEMS.forEach(it=>{ const x=rec(it.rel).cat;
+    if(x==='淫秽')a++; else if(x==='色情')b++; else if(x==='排除')c++; else if(x==='待定')d++; });
+  $('s1').textContent = '总 ' + ITEMS.length;
+  $('s2').textContent = `淫秽 ${a} 色情 ${b} 排除 ${c} 待定 ${d}`;
+}
+
+async function show(){
+  const it = curItem(); if(!it) return;
+  const st = rec(it.rel), c = st.cat || '';
+  const vm = $('vmark'); vm.className = css(c); vm.textContent = c || '未判';
+
+  $('title').innerHTML = `<b>${it.name}</b><span style="color:#777">${it.proj}</span>
+    <a href="javascript:void(0)" id="lnkOpen">▶ 打开</a>
+    <a href="javascript:void(0)" id="lnkDir">📁 目录</a>
+    <span class="hint">列数</span><input type="range" id="cols" min="4" max="20" value="${localStorage.getItem('cols')||8}" style="width:90px"><span id="colsv" style="color:#9cf">${localStorage.getItem('cols')||8}</span>`;
+  $('lnkOpen').onclick = ()=>fetch('/open?p='+encodeURIComponent(it.path));
+  $('lnkDir').onclick = ()=>{ const d = it.path.substring(0, it.path.lastIndexOf('\\')); fetch('/open?p='+encodeURIComponent(d||it.path)); };
+
+  const cols = $('cols');
+  document.documentElement.style.setProperty('--cols', cols.value);
+  cols.oninput = e=>{ document.documentElement.style.setProperty('--cols', e.target.value);
+    $('colsv').textContent = e.target.value; localStorage.setItem('cols', e.target.value); sizeBars(); };
+  cols.onchange = ()=>cols.blur();
+
+  const sevs = (CFG.taxonomy.severities||[]);
+  $('chkbox').innerHTML = '<div class="chk">' + sevs.map(s=>
+    `<label><input type="checkbox" value="${s}" ${(st.sev||'').split(/[、,]/).filter(Boolean).includes(s)?'checked':''}>${s}</label>`
+  ).join('') + '</div>';
+  $('chkbox').querySelectorAll('input').forEach(cb=>{
+    cb.onchange = async ()=>{
+      const arr = [...$('chkbox').querySelectorAll('input:checked')].map(x=>x.value);
+      await update(it.rel, {sev: arr.join('、')});
+    };
+    cb.onmouseup = ()=>setTimeout(()=>cb.blur(),0);
+  });
+
+  $('basrow').innerHTML = `<textarea id="basis" rows="1" placeholder="判定依据（Enter 确认，Shift+Enter 换行）">${st.basis||''}</textarea>
+    <span class="hint">←淫秽 →色情 小0排除 小1待定 ↑↓上下 中键看片 拖选:左键淫秽 Shift+左键色情</span>`;
+  const b = $('basis');
+  autoGrow(b);
+  b.oninput = ()=>autoGrow(b);
+  b.onkeydown = ev=>{ if(ev.key==='Enter' && !ev.shiftKey){ ev.preventDefault(); b.blur(); } };
+  b.onblur = async ()=>{ autoGrow(b); await update(it.rel, {basis: b.value}); };
+
+  // 帧
+  const F = $('frames');
+  F.innerHTML = '<div class="nodata">加载帧…</div>';
+  const fr = await (await fetch('/api/frames?rel='+encodeURIComponent(it.rel))).json();
+  if(!fr.length){
+    F.innerHTML = '<div class="nodata">尚未抽帧。点上方「抽帧」，或先扫描素材目录。</div>';
+    return;
+  }
+  window.__frames = fr;
+  F.innerHTML = fr.map((x,k)=>`<figure data-idx="${k}"><span>${String(k+1).padStart(2,'0')} ${x.t}</span><i class="mk"></i><img src="${x.u}" loading="lazy"></figure>`).join('');
+  F.querySelectorAll('img').forEach(im=>{ if(!im.complete) im.onload = ()=>{ sizeBars(); paintMarks(); }; });
+  sizeBars(); paintMarks();
+}
+
+function paintMarks(){
+  const it = curItem(); if(!it) return;
+  const m = rec(it.rel).frames || {};
+  document.querySelectorAll('#frames figure').forEach(f=>{
+    const k = f.dataset.idx, v = m[String(+k+1)];
+    f.classList.remove('fbad','fwarn');
+    const mk = f.querySelector('.mk');
+    if(v==='淫秽'){ f.classList.add('fbad'); mk.textContent='淫秽'; }
+    else if(v==='色情'){ f.classList.add('fwarn'); mk.textContent='色情'; }
+    else mk.textContent='';
+  });
+}
+
+function sizeBars(){
+  document.querySelectorAll('#frames figure').forEach(f=>{
+    const im = f.querySelector('img');
+    if(!im || !im.naturalWidth) return;
+    const w = f.clientWidth, h = w * im.naturalHeight / im.naturalWidth;
+    f.style.setProperty('--barh', Math.max(2, h*0.1).toFixed(1)+'px');
+  });
+}
+window.addEventListener('resize', ()=>setTimeout(sizeBars, 80));
+
+function autoGrow(el){ el.style.height='auto'; el.style.height = Math.min(130, el.scrollHeight)+'px'; }
+
+async function update(rel, patch){
+  const st = STATE[rel] || (STATE[rel] = {});
+  Object.assign(st, patch);
+  await fetch('/api/update', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify(Object.assign({rel: rel}, patch))});
+  renderList();
+  const it = curItem();
+  if(it && it.rel===rel){ const c=st.cat||''; const vm=$('vmark'); vm.className=css(c); vm.textContent=c||'未判'; }
+}
+
+// 键盘
+document.addEventListener('keydown', async e=>{
+  if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA') return;
+  const it = curItem(); if(!it) return;
+  const act = async k=>{
+    const st = rec(it.rel), now = st.cat || '';
+    if(previewCat===null && k===now){ if(cur<view.length-1){cur++;renderList();show();} return; }
+    if(previewCat===k){
+      previewCat=null; $('vmark').classList.remove('preview');
+      await update(it.rel, {cat:k});
+      if(cur<view.length-1){cur++;renderList();show();}
+    } else {
+      previewCat=k;
+      const vm=$('vmark'); vm.className=css(k)+' preview'; vm.textContent=k;
+      vm.style.outline='3px dashed #fff';
+    }
+  };
+  const CAT = {};
+  (CFG.taxonomy.categories||[]).forEach(c=>{ CAT[c.hotkey]=c.key; });
+  if(e.key==='ArrowLeft'){ e.preventDefault(); act(CAT['ArrowLeft']||'淫秽'); }
+  else if(e.key==='ArrowRight'){ e.preventDefault(); act(CAT['ArrowRight']||'色情'); }
+  else if(e.code==='Numpad0'){ e.preventDefault(); act(CAT['Numpad0']||'排除'); }
+  else if(e.code==='Numpad1'){ e.preventDefault(); act(CAT['Numpad1']||'待定'); }
+  else if(e.key==='ArrowDown'){ e.preventDefault(); if(cur<view.length-1){cur++;renderList();show();} }
+  else if(e.key==='ArrowUp'){ e.preventDefault(); if(cur>0){cur--;renderList();show();} }
+  else if(e.key==='Enter'){ e.preventDefault(); if(cur<view.length-1){cur++;renderList();show();} }
+});
+
+// 拖选
+let dragStart=null, dragCat=null, dragMode=null;
+function idxOf(el){ const f=el.closest && el.closest('#frames figure'); if(!f) return -1;
+  const n=parseInt(f.dataset.idx,10); return Number.isFinite(n)?n:-1; }
+function setFrame(idx, cat){
+  const it = curItem(); if(!it) return;
+  if(!Number.isFinite(idx)||idx<0) return;
+  const st = STATE[it.rel] || (STATE[it.rel]={});
+  const m = Object.assign({}, st.frames||{});
+  const key = String(idx+1);
+  if(cat===null) delete m[key]; else m[key]=cat;
+  st.frames = m;
+  paintMarks();
+}
+async function pushFrames(){
+  const it = curItem(); if(!it) return;
+  const st = STATE[it.rel];
+  await fetch('/api/update',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({rel:it.rel, frames: st.frames||{}})});
+  renderList();
+}
+document.addEventListener('mousedown', e=>{
+  const idx = idxOf(e.target); if(idx<0) return;
+  let cat=null;
+  if(e.button===0) cat = e.shiftKey ? '色情' : '淫秽';
+  else if(e.button===2) cat = '色情';
+  if(!cat) return;
+  e.preventDefault(); e.stopPropagation();
+  const it = curItem(); const m = rec(it.rel).frames||{};
+  dragCat=cat; dragStart=idx; dragMode = (m[String(idx+1)]===cat) ? 'remove':'add';
+  setFrame(idx, dragMode==='add'?cat:null);
+}, true);
+document.addEventListener('mouseover', e=>{
+  if(dragStart===null) return;
+  const idx = idxOf(e.target); if(idx<0) return;
+  const lo=Math.min(dragStart,idx), hi=Math.max(dragStart,idx);
+  for(let k=lo;k<=hi;k++) setFrame(k, dragMode==='add'?dragCat:null);
+});
+document.addEventListener('mouseup', ()=>{ if(dragStart===null) return; dragStart=null; dragCat=null; dragMode=null; pushFrames(); });
+
+$('vmark').onclick = async ()=>{
+  const it = curItem(); if(!it) return;
+  const cats = (CFG.taxonomy.categories||[]).map(c=>c.key);
+  const now = rec(it.rel).cat || '';
+  const nx = cats[(cats.indexOf(now)+1) % cats.length];
+  await update(it.rel, {cat: nx});
+  show();
+};
+
+document.querySelectorAll('header button[data-f]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('header button[data-f]').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on'); filter=b.dataset.f; cur=0; renderList(); show();
+});
+
+// 扫描 / 抽帧 / 导出
+// ── 目录树 ──
+let picked = new Set();
+function savePicked(){
+  fetch('/api/config', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({scan_dirs: [...picked]})});
+}
+function renderScope(){
+  const box = $('scopeList');
+  if(!picked.size){
+    box.innerHTML = '<span style="color:#555;font-size:11px">（空，点右侧「+ 添加目录」）</span>';
+    return;
+  }
+  box.innerHTML = [...picked].map(d=>
+    `<span style="display:inline-flex;align-items:center;gap:5px;background:#233; border:1px solid #345;
+      padding:2px 8px;border-radius:3px;font-size:11px;color:#9cf">
+      ${d}<b style="cursor:pointer;color:#c66" data-del="${d.replace(/"/g,'&quot;')}">×</b></span>`).join('');
+  box.querySelectorAll('b[data-del]').forEach(b=>b.onclick=()=>{
+    picked.delete(b.dataset.del); renderScope(); savePicked(); renderPicked();
+  });
+}
+function renderPicked(){
+  const el = $('pickedList');
+  if(el) el.textContent = picked.size ? [...picked].join('  |  ') : '未选择';
+}
+async function loadTree(container, path, depth){
+  const list = await (await fetch('/api/tree?path='+encodeURIComponent(path))).json();
+  container.innerHTML = '';
+  if(!list.length){ container.innerHTML = '<div style="color:#555;font-size:11px">（无子目录）</div>'; return; }
+  list.forEach(d=>{
+    const row = document.createElement('div');
+    row.className = 'tnode';
+    row.innerHTML = `<label>
+      <span class="exp">▸</span>
+      <input type="checkbox" data-path="${d.path.replace(/"/g,'&quot;')}">
+      <span>${d.name}</span><span class="cnt">${d.n} 项</span>
+    </label>`;
+    const ch = document.createElement('div');
+    ch.className = 'tchildren'; ch.style.display = 'none';
+    row.appendChild(ch);
+    const exp = row.querySelector('.exp');
+    const cb = row.querySelector('input');
+    exp.onclick = async e=>{
+      e.stopPropagation();
+      if(ch.style.display==='none'){
+        if(!ch.dataset.loaded){ await loadTree(ch, d.path, depth+1); ch.dataset.loaded='1'; }
+        ch.style.display=''; exp.textContent='▾';
+      } else { ch.style.display='none'; exp.textContent='▸'; }
+    };
+    cb.onchange = ()=>{
+      if(cb.checked) picked.add(d.path); else picked.delete(d.path);
+      renderScope();
+    };
+    container.appendChild(row);
+  });
+}
+async function openTree(){
+  const ds = await (await fetch('/api/drives')).json();
+  $('treeDrive').innerHTML = ds.map(d=>`<option value="${d}">${d}</option>`).join('');
+  $('treeMask').classList.add('on');
+  await loadTree($('treeBody'), ds[0] || 'C:\\', 0);
+}
+$('btnPick').onclick = openTree;
+$('treeCancel').onclick = ()=>$('treeMask').classList.remove('on');
+$('treeClear').onclick = ()=>{ picked.clear(); renderPicked(); document.querySelectorAll('#treeBody input[type=checkbox]').forEach(c=>c.checked=false); };
+$('treeDrive').onchange = async e=>{ picked.clear(); renderPicked(); await loadTree($('treeBody'), e.target.value, 0); };
+$('treeOk').onclick = ()=>{
+  if(!picked.size){ toast('请先勾选至少一个目录'); return; }
+  $('treeMask').classList.remove('on');
+  renderScope(); savePicked(); renderPicked();
+  toast('已加入扫描范围，点「开始扫描」执行');
+};
+
+(async ()=>{
+  try{
+    const ds = await (await fetch('/api/drives')).json();
+    $('drives').innerHTML = '<option value="">盘符</option>' + ds.map(d=>`<option value="${d}">${d}</option>`).join('');
+    $('drives').onchange = e=>{ if(e.target.value) $('scanDir').value = e.target.value; };
+  }catch(e){}
+})();
+
+$('btnScan').onclick = async ()=>{
+  if(!picked.size){ toast('扫描范围为空，先点「+ 添加目录」'); return; }
+  const dirs = [...picked];
+  const r = await (await fetch('/api/scan?dirs='+encodeURIComponent(JSON.stringify(dirs)))).json();
+  if(!r.ok){ toast(r.err||'扫描失败'); return; }
+  toast('扫描已开始');
+  const t = setInterval(async ()=>{
+    const s = await (await fetch('/api/scanstatus')).json();
+    $('s1').textContent = `扫描 ${s.done}/${s.total}`;
+    if(!s.running){ clearInterval(t); ITEMS = await (await fetch('/api/items')).json(); renderList(); show(); toast('扫描完成 '+ITEMS.length+' 项'); }
+  }, 700);
+};
+$('btnExtract').onclick = async ()=>{
+  const r = await (await fetch('/api/extract')).json();
+  toast('抽帧已开始');
+  const t = setInterval(async ()=>{
+    const s = await (await fetch('/api/extractstatus')).json();
+    $('s1').textContent = `抽帧 ${s.done}/${s.total}`;
+    if(!s.running){ clearInterval(t); toast('抽帧完成'); show(); }
+  }, 900);
+};
+$('btnExport').onclick = async ()=>{
+  toast('生成中…');
+  const r = await (await fetch('/api/export')).json();
+  if(r.ok){ toast('已导出'); fetch('/open?p='+encodeURIComponent(r.path)); }
+  else toast('失败: '+(r.err||''));
+};
+
+boot();
+</script>
+</body></html>
